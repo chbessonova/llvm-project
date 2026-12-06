@@ -18,6 +18,7 @@
 #include "llvm/DebugInfo/DWARF/DWARFDebugLine.h"
 #include "llvm/MC/MCAsmBackend.h"
 #include "llvm/MC/MCAssembler.h"
+#include "llvm/MC/MCCASObjectWriter.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCObjectFileInfo.h"
 #include "llvm/MCCAS/MCCASDebugV1.h"
@@ -129,7 +130,7 @@ static Expected<CUInfo> getAndSetDebugAbbrevOffsetAndSkip(
     MutableArrayRef<char> CUData, endianness Endian,
     std::optional<uint32_t> NewOffset, uint8_t AddressSize);
 Expected<cas::ObjectProxy>
-MCSchema::createFromMCAssemblerImpl(MachOCASWriter &ObjectWriter,
+MCSchema::createFromMCAssemblerImpl(MCCASObjectWriter &ObjectWriter,
                                     MCAssembler &Asm,
                                     raw_ostream *DebugOS) const {
   return MCAssemblerRef::create(*this, ObjectWriter, Asm, DebugOS);
@@ -1894,7 +1895,7 @@ DwarfSectionsCache mccasformats::v1::getDwarfSections(MCAssembler &Asm) {
 
 Error MCCASBuilder::prepare() {
   ObjectWriter.resetBuffer();
-  ObjectWriter.prepareObject(Asm);
+  ObjectWriter.casPrepare(Asm);
   assert(ObjectWriter.getContent().empty() &&
          "prepare stage writes no content");
   return Error::success();
@@ -1902,7 +1903,7 @@ Error MCCASBuilder::prepare() {
 
 Error MCCASBuilder::buildMachOHeader() {
   ObjectWriter.resetBuffer();
-  ObjectWriter.writeMachOHeader(Asm);
+  ObjectWriter.casWriteHeader(Asm);
   auto Header = HeaderRef::create(*this, ObjectWriter.getContent());
   if (!Header)
     return Header.takeError();
@@ -2089,7 +2090,7 @@ void MCDataFragmentMerger::reset() {
 }
 
 Error MCCASBuilder::createPaddingRef(const MCSection *Sec) {
-  uint64_t Pad = ObjectWriter.getPaddingSize(Asm, Sec);
+  uint64_t Pad = ObjectWriter.casGetPaddingSize(Asm, Sec);
   auto Fill = PaddingRef::create(*this, Pad);
   if (!Fill)
     return Fill.takeError();
@@ -3244,7 +3245,7 @@ Error MCCASBuilder::buildRelocations() {
   ObjectWriter.resetBuffer();
   if (ObjectWriter.Mode == CASBackendMode::Verify ||
       RelocLocation == CompileUnit)
-    ObjectWriter.writeRelocations(Asm);
+    ObjectWriter.casWriteRelocations(Asm);
 
   if (RelocLocation == CompileUnit) {
     auto Relocs = RelocationsRef::create(*this, ObjectWriter.getContent());
@@ -3259,7 +3260,7 @@ Error MCCASBuilder::buildRelocations() {
 
 Error MCCASBuilder::buildDataInCodeRegion() {
   ObjectWriter.resetBuffer();
-  ObjectWriter.writeDataInCodeRegion(Asm);
+  ObjectWriter.casWriteLinkEdit(Asm);
   auto Data = DataInCodeRef::create(*this, ObjectWriter.getContent());
   if (!Data)
     return Data.takeError();
@@ -3270,7 +3271,7 @@ Error MCCASBuilder::buildDataInCodeRegion() {
 
 Error MCCASBuilder::buildSymbolTable() {
   ObjectWriter.resetBuffer();
-  ObjectWriter.writeSymbolTable(Asm);
+  ObjectWriter.casWriteStringTable(Asm);
   StringRef S = ObjectWriter.getContent();
   std::vector<cas::ObjectRef> CStrings;
   if (auto E = createStringSection(S, [&](StringRef S) -> Error {
@@ -3312,30 +3313,36 @@ void MCCASBuilder::startSection(const MCSection *Sec) {
   CurrentSection = Sec;
   CurrentContext = &SectionContext;
 
+  // MCCASBuilder still stores relocations in the MachO layout.
+  auto ToMachO = [](const MCCASRelocation &R) {
+    return MachO::any_relocation_info{R.Words[0], R.Words[1]};
+  };
+
   if (RelocLocation == Atom) {
     // Build a map for lookup.
-    for (auto R : ObjectWriter.getRelocations()[Sec]) {
+    ObjectWriter.casForEachRelocation(*Sec, [&](const MCFragment *F,
+                                                const MCCASRelocation &R) {
       // For the Dwarf Sections, just append the relocations to the
       // SectionRelocs. No Atoms are considered for this section.
-      if (R.F && Sec != DwarfSections.Line && Sec != DwarfSections.DebugInfo &&
+      if (F && Sec != DwarfSections.Line && Sec != DwarfSections.DebugInfo &&
           Sec != DwarfSections.Abbrev && Sec != DwarfSections.StrOffsets &&
           Sec != DwarfSections.Loclists && Sec != DwarfSections.Ranges &&
           Sec != DwarfSections.Rangelists && Sec != DwarfSections.LineStr &&
           Sec != DwarfSections.Names && Sec != DwarfSections.AppleNames &&
           Sec != DwarfSections.AppleTypes &&
           Sec != DwarfSections.AppleNamespace && Sec != DwarfSections.AppleObjC)
-        RelMap[R.F].push_back(R.MRE);
+        RelMap[F].push_back(ToMachO(R));
       else
-        // If the fragment is nullptr, it should a section with only relocation
-        // in section. Encode in section.
-        // DebugInfo sections are also encoded in a single section.
-        SectionRelocs.push_back(R.MRE);
-    }
+        // A relocation without a fragment is encoded in the section as well.
+        SectionRelocs.push_back(ToMachO(R));
+    });
   }
 
   if (RelocLocation == Section) {
-    for (auto R : ObjectWriter.getRelocations()[Sec])
-      SectionRelocs.push_back(R.MRE);
+    ObjectWriter.casForEachRelocation(
+        *Sec, [&](const MCFragment *, const MCCASRelocation &R) {
+          SectionRelocs.push_back(ToMachO(R));
+        });
   }
 }
 
@@ -3382,7 +3389,7 @@ void MCCASBuilder::addNode(cas::ObjectProxy Node) {
 }
 
 Expected<MCAssemblerRef> MCAssemblerRef::create(const MCSchema &Schema,
-                                                MachOCASWriter &ObjectWriter,
+                                                MCCASObjectWriter &ObjectWriter,
                                                 MCAssembler &Asm,
                                                 raw_ostream *DebugOS) {
   MCCASBuilder Builder(Schema, ObjectWriter, Asm, DebugOS);
@@ -3402,7 +3409,7 @@ Expected<MCAssemblerRef> MCAssemblerRef::create(const MCSchema &Schema,
   // so don't buffer it in that case.
   if (ObjectWriter.Mode == CASBackendMode::Verify &&
       !Asm.getContext().hadError()) {
-    ObjectWriter.writeSectionData(Asm);
+    ObjectWriter.casWriteSectionData(Asm);
   }
 
   if (auto E = Builder.buildRelocations())
