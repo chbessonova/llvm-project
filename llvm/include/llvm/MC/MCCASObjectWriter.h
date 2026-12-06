@@ -17,15 +17,19 @@
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/MC/MCCASFormatSchemaBase.h"
 #include "llvm/MC/MCTargetOptions.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cstdint>
+#include <memory>
+#include <optional>
 
 namespace llvm {
 
 class MCAssembler;
+class MCContext;
 class MCFragment;
 class MCSection;
 
@@ -41,10 +45,15 @@ struct MCCASRelocation {
 class LLVM_ABI MCCASObjectWriter {
 public:
   const Triple Target;
+  cas::ObjectStore &CAS;
   CASBackendMode Mode;
+  std::optional<MCTargetOptions::ResultCallBackTy> ResultCallBack;
 
-  MCCASObjectWriter(const Triple &TT, CASBackendMode Mode)
-      : Target(TT), Mode(Mode), InternalOS(InternalBuffer) {}
+  MCCASObjectWriter(const Triple &TT, cas::ObjectStore &CAS,
+                    CASBackendMode Mode, raw_pwrite_stream &OS,
+                    std::unique_ptr<mccasformats::MCCASSchema> Schema,
+                    std::optional<MCTargetOptions::ResultCallBackTy> CallBack,
+                    raw_pwrite_stream *CasIDOS);
   virtual ~MCCASObjectWriter();
 
   uint8_t getAddressSize() const { return Target.isArch32Bit() ? 4 : 8; }
@@ -83,15 +92,24 @@ public:
           Callback) = 0;
 
 protected:
+  /// Build the CAS object and write the output of the backend mode, for the
+  /// format's writeObject(). Returns the bytes written; errors go to \p Ctx.
+  uint64_t emitCASObject(MCAssembler &Asm, MCContext &Ctx);
+
   /// The stream the format's MCObjectWriter writes to.
   raw_pwrite_stream &getInternalOS() { return InternalOS; }
   /// All stages written so far; in Verify mode, the whole object file.
   StringRef getInternalBuffer() const { return InternalBuffer; }
 
 private:
+  raw_pwrite_stream &OS;
+  raw_pwrite_stream *CasIDOS;
+
   SmallString<512> InternalBuffer;
   raw_svector_ostream InternalOS;
   uint64_t OSOffset = 0;
+
+  std::unique_ptr<mccasformats::MCCASSchema> Schema;
 };
 
 } // namespace llvm

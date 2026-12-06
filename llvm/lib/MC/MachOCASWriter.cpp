@@ -8,7 +8,6 @@
 
 #include "llvm/BinaryFormat/MachO.h"
 #include "llvm/CAS/ObjectStore.h"
-#include "llvm/CASUtil/Utils.h"
 #include "llvm/MC/MCAsmBackend.h"
 #include "llvm/MC/MCAssembler.h"
 #include "llvm/MC/MCContext.h"
@@ -33,70 +32,14 @@ MachOCASWriter::MachOCASWriter(
     bool IsLittleEndian, std::unique_ptr<mccasformats::MCCASSchema> Schema,
     std::optional<MCTargetOptions::ResultCallBackTy> ResultCallBack,
     raw_pwrite_stream *CasIDOS)
-    : MCCASObjectWriter(TT, Mode),
-      MachObjectWriter(std::move(MOTW), getInternalOS(), IsLittleEndian),
-      CAS(CAS), ResultCallBack(ResultCallBack), OS(OS), CasIDOS(CasIDOS),
-      Schema(std::move(Schema)) {
+    : MCCASObjectWriter(TT, CAS, Mode, OS, std::move(Schema), ResultCallBack,
+                        CasIDOS),
+      MachObjectWriter(std::move(MOTW), getInternalOS(), IsLittleEndian) {
   assert(TT.isLittleEndian() == IsLittleEndian && "Endianess should match");
 }
 
 uint64_t MachOCASWriter::writeObject() {
-  auto &Asm = *this->Asm;
-  uint64_t StartOffset = OS.tell();
-  auto CASObj = Schema->createFromMCAssembler(*this, Asm, nullptr);
-  if (!CASObj) {
-    getContext().reportError(SMLoc(), toString(CASObj.takeError()));
-    return 0;
-  }
-
-  auto VerifyObject = [&]() -> Error {
-    SmallString<512> ObjectBuffer;
-    raw_svector_ostream ObjectOS(ObjectBuffer);
-    if (auto E = Schema->serializeObjectFile(*CASObj, ObjectOS))
-      return E;
-
-    if (ObjectBuffer.str() != getInternalBuffer())
-      return createStringError(
-          inconvertibleErrorCode(),
-          "CASBackend output round-trip verification error");
-
-    OS << ObjectBuffer;
-    return Error::success();
-  };
-
-  if (CasIDOS)
-    writeCASIDBuffer(CASObj->getID(), *CasIDOS);
-
-  // If there is a callback, then just hand off the result through callback.
-  if (ResultCallBack) {
-    if (auto E = (*ResultCallBack)(CASObj->getID()))
-      getContext().reportError(SMLoc(), toString(std::move(E)));
-  }
-
-  switch (Mode) {
-  case CASBackendMode::CASID:
-    writeCASIDBuffer(CASObj->getID(), OS);
-    break;
-  case CASBackendMode::Native: {
-    // Like Verify below: the output is unusable after an error, and
-    // materializing it can take a lot of memory (sections are buffered).
-    if (getContext().hadError())
-      break;
-    auto E = Schema->serializeObjectFile(*CASObj, OS);
-    if (E)
-      getContext().reportError(SMLoc(), toString(std::move(E)));
-    break;
-  }
-  case CASBackendMode::Verify: {
-    if (!getContext().hadError()) {
-      // Verify only when there is no error.
-      if (auto E = VerifyObject())
-        getContext().reportError(SMLoc(), toString(std::move(E)));
-    }
-  }
-  }
-
-  return OS.tell() - StartOffset;
+  return emitCASObject(*this->Asm, getContext());
 }
 
 void MachOCASWriter::casForEachRelocation(

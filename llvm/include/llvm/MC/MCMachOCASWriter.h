@@ -29,10 +29,6 @@ namespace llvm {
 // MachObjectWriter is handed the stream that writes into it.
 class MachOCASWriter : public MCCASObjectWriter, public MachObjectWriter {
 public:
-  /// ObjectStore
-  cas::ObjectStore &CAS;
-  std::optional<MCTargetOptions::ResultCallBackTy> ResultCallBack;
-
   MachOCASWriter(std::unique_ptr<MCMachObjectTargetWriter> MOTW,
                  const Triple &TT, cas::ObjectStore &CAS, CASBackendMode Mode,
                  raw_pwrite_stream &OS, bool IsLittleEndian,
@@ -62,12 +58,6 @@ public:
       const MCSection &Sec,
       function_ref<void(const MCFragment *, const MCCASRelocation &)> Callback)
       override;
-
-private:
-  raw_pwrite_stream &OS;
-  raw_pwrite_stream *CasIDOS;
-
-  std::unique_ptr<mccasformats::MCCASSchema> Schema;
 };
 
 /// Construct a new Mach-O CAS writer instance.
