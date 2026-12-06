@@ -13,6 +13,7 @@
 #include "llvm/BinaryFormat/MachO.h"
 #include "llvm/CAS/ObjectStore.h"
 #include "llvm/MC/MCCASFormatSchemaBase.h"
+#include "llvm/MC/MCCASObjectWriter.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCMachObjectWriter.h"
 #include "llvm/MC/MCObjectWriter.h"
@@ -24,12 +25,12 @@
 
 namespace llvm {
 
-class MachOCASWriter : public MachObjectWriter {
+// MCCASObjectWriter comes first so that its internal buffer exists before
+// MachObjectWriter is handed the stream that writes into it.
+class MachOCASWriter : public MCCASObjectWriter, public MachObjectWriter {
 public:
   /// ObjectStore
-  const Triple Target;
   cas::ObjectStore &CAS;
-  CASBackendMode Mode;
   std::optional<MCTargetOptions::ResultCallBackTy> ResultCallBack;
 
   MachOCASWriter(std::unique_ptr<MCMachObjectTargetWriter> MOTW,
@@ -39,22 +40,32 @@ public:
                  std::optional<MCTargetOptions::ResultCallBackTy> CallBack,
                  raw_pwrite_stream *CasIDOS = nullptr);
 
-  uint8_t getAddressSize() { return Target.isArch32Bit() ? 4 : 8; }
-
   uint64_t writeObject() override;
 
-  void resetBuffer() { OSOffset = InternalOS.tell(); }
-
-  StringRef getContent() const { return InternalBuffer.substr(OSOffset); }
+  // MCCASObjectWriter.
+  void casPrepare(MCAssembler &Asm) override { prepareObject(Asm); }
+  /// The mach header and the load commands.
+  void casWriteHeader(MCAssembler &Asm) override { writeMachOHeader(Asm); }
+  void casWriteSectionData(MCAssembler &Asm) override { writeSectionData(Asm); }
+  void casWriteRelocations(MCAssembler &Asm) override { writeRelocations(Asm); }
+  /// Data in code, LOH, indirect symbols and the nlist entries.
+  void casWriteLinkEdit(MCAssembler &Asm) override {
+    writeDataInCodeRegion(Asm);
+  }
+  void casWriteStringTable(MCAssembler &Asm) override { writeSymbolTable(Asm); }
+  uint64_t casGetPaddingSize(const MCAssembler &Asm,
+                             const MCSection *Sec) const override {
+    return getPaddingSize(Asm, Sec);
+  }
+  /// The words are r_word0 and r_word1 of MachO::any_relocation_info.
+  void casForEachRelocation(
+      const MCSection &Sec,
+      function_ref<void(const MCFragment *, const MCCASRelocation &)> Callback)
+      override;
 
 private:
   raw_pwrite_stream &OS;
   raw_pwrite_stream *CasIDOS;
-
-  SmallString<512> InternalBuffer;
-  raw_svector_ostream InternalOS;
-
-  uint64_t OSOffset = 0;
 
   std::unique_ptr<mccasformats::MCCASSchema> Schema;
 };

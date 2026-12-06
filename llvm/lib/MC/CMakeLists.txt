@@ -25,6 +25,7 @@ add_llvm_component_library(LLVMMC
   MCAsmStreamer.cpp
   MCAssembler.cpp
   MCCASFormatSchemaBase.cpp
+  MCCASObjectWriter.cpp
   MCCLOptions.cpp
   MCCodeEmitter.cpp
   MCCodeView.cpp

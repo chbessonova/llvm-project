@@ -33,9 +33,10 @@ MachOCASWriter::MachOCASWriter(
     bool IsLittleEndian, std::unique_ptr<mccasformats::MCCASSchema> Schema,
     std::optional<MCTargetOptions::ResultCallBackTy> ResultCallBack,
     raw_pwrite_stream *CasIDOS)
-    : MachObjectWriter(std::move(MOTW), InternalOS, IsLittleEndian), Target(TT),
-      CAS(CAS), Mode(Mode), ResultCallBack(ResultCallBack), OS(OS),
-      CasIDOS(CasIDOS), InternalOS(InternalBuffer), Schema(std::move(Schema)) {
+    : MCCASObjectWriter(TT, Mode),
+      MachObjectWriter(std::move(MOTW), getInternalOS(), IsLittleEndian),
+      CAS(CAS), ResultCallBack(ResultCallBack), OS(OS), CasIDOS(CasIDOS),
+      Schema(std::move(Schema)) {
   assert(TT.isLittleEndian() == IsLittleEndian && "Endianess should match");
 }
 
@@ -54,7 +55,7 @@ uint64_t MachOCASWriter::writeObject() {
     if (auto E = Schema->serializeObjectFile(*CASObj, ObjectOS))
       return E;
 
-    if (!ObjectBuffer.equals(InternalBuffer))
+    if (ObjectBuffer.str() != getInternalBuffer())
       return createStringError(
           inconvertibleErrorCode(),
           "CASBackend output round-trip verification error");
@@ -96,6 +97,16 @@ uint64_t MachOCASWriter::writeObject() {
   }
 
   return OS.tell() - StartOffset;
+}
+
+void MachOCASWriter::casForEachRelocation(
+    const MCSection &Sec,
+    function_ref<void(const MCFragment *, const MCCASRelocation &)> Callback) {
+  auto I = getRelocations().find(&Sec);
+  if (I == getRelocations().end())
+    return;
+  for (const RelAndSymbol &R : I->second)
+    Callback(R.F, MCCASRelocation{{R.MRE.r_word0, R.MRE.r_word1, 0}});
 }
 
 std::unique_ptr<MCObjectWriter> llvm::createMachOCASWriter(
