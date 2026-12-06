@@ -76,6 +76,14 @@ cl::opt<RelEncodeLoc> RelocLocation(
                clEnumVal(CompileUnit, "In compile unit")),
     cl::init(Atom));
 
+// COFF support is being brought up incrementally and is not functional yet.
+// Until it is, isSupportedTarget() admits COFF only on request, so that runs
+// with LLVM_TEST_CAS_BACKEND=1 keep COFF on the native object writer.
+static cl::opt<bool> EnableExperimentalCOFF(
+    "mccas-experimental-coff", cl::Hidden, cl::init(false),
+    cl::desc("Treat x86-64 and AArch64 COFF as supported MCCAS targets "
+             "(experimental, incomplete)"));
+
 class AbbrevSetWriter;
 
 /// A DWARFObject implementation that can be used to dwarfdump CAS-formatted
@@ -4273,5 +4281,10 @@ Error mccasformats::v1::visitDebugInfo(
 }
 
 bool mccasformats::v1::isSupportedTarget(Triple Triple) {
-  return Triple.getObjectFormat() == Triple::MachO;
+  if (Triple.getObjectFormat() == Triple::MachO)
+    return true;
+  if (EnableExperimentalCOFF && Triple.isOSBinFormatCOFF())
+    return Triple.getArch() == Triple::x86_64 ||
+           (Triple.getArch() == Triple::aarch64 && !Triple.isWindowsArm64EC());
+  return false;
 }
