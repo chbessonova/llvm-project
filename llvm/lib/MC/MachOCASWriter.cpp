@@ -43,8 +43,10 @@ uint64_t MachOCASWriter::writeObject() {
   auto &Asm = *this->Asm;
   uint64_t StartOffset = OS.tell();
   auto CASObj = Schema->createFromMCAssembler(*this, Asm, nullptr);
-  if (!CASObj)
+  if (!CASObj) {
     getContext().reportError(SMLoc(), toString(CASObj.takeError()));
+    return 0;
+  }
 
   auto VerifyObject = [&]() -> Error {
     SmallString<512> ObjectBuffer;
@@ -75,6 +77,10 @@ uint64_t MachOCASWriter::writeObject() {
     writeCASIDBuffer(CASObj->getID(), OS);
     break;
   case CASBackendMode::Native: {
+    // Like Verify below: the output is unusable after an error, and
+    // materializing it can take a lot of memory (sections are buffered).
+    if (getContext().hadError())
+      break;
     auto E = Schema->serializeObjectFile(*CASObj, OS);
     if (E)
       getContext().reportError(SMLoc(), toString(std::move(E)));

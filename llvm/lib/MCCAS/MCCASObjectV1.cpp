@@ -3397,8 +3397,11 @@ Expected<MCAssemblerRef> MCAssemblerRef::create(const MCSchema &Schema,
     return std::move(E);
 
   // Only need to do this for verify mode so we compare the output byte by
-  // byte.
-  if (ObjectWriter.Mode == CASBackendMode::Verify) {
+  // byte. Verification is skipped if there were errors, and the section data
+  // can then be arbitrarily large (e.g. a section whose offset overflowed),
+  // so don't buffer it in that case.
+  if (ObjectWriter.Mode == CASBackendMode::Verify &&
+      !Asm.getContext().hadError()) {
     ObjectWriter.writeSectionData(Asm);
   }
 
