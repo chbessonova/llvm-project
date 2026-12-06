@@ -332,21 +332,21 @@ Expected<PaddingRef> PaddingRef::get(Expected<MCObjectProxy> Ref) {
   return PaddingRef(*Specific);
 }
 
-static void writeRelocations(ArrayRef<MachO::any_relocation_info> Rels,
+static void writeRelocations(ArrayRef<MCCASRelocation> Rels,
                              SmallVectorImpl<char> &Data) {
   for (auto Rel : Rels) {
     // FIXME: Might be better just encode raw data?
-    writeVBR8(Rel.r_word0, Data);
-    writeVBR8(Rel.r_word1, Data);
+    writeVBR8(Rel.Words[0], Data);
+    writeVBR8(Rel.Words[1], Data);
   }
 }
 
 static Error decodeRelocations(MCCASReader &Reader, StringRef Data) {
   while (!Data.empty()) {
-    MachO::any_relocation_info Rel;
-    if (auto E = consumeVBR8(Data, Rel.r_word0))
+    MCCASRelocation Rel;
+    if (auto E = consumeVBR8(Data, Rel.Words[0]))
       return E;
-    if (auto E = consumeVBR8(Data, Rel.r_word1))
+    if (auto E = consumeVBR8(Data, Rel.Words[1]))
       return E;
     Reader.Relocations.back().push_back(Rel);
   }
@@ -2964,15 +2964,17 @@ static void getFragmentContents(const MCFragment &Fragment,
   }
 }
 
-static unsigned getRelocationSize(const MachO::any_relocation_info &RE,
+// The relocations are MachO relocations: Words[0] and Words[1] are r_word0 and
+// r_word1 of MachO::any_relocation_info.
+static unsigned getRelocationSize(const MCCASRelocation &RE,
                                   bool IsLittleEndian) {
   if (IsLittleEndian)
-    return 1 << ((RE.r_word1 >> 25) & 3);
-  return 1 << ((RE.r_word1 >> 5) & 3);
+    return 1 << ((RE.Words[1] >> 25) & 3);
+  return 1 << ((RE.Words[1] >> 5) & 3);
 }
 
-static uint32_t getRelocationOffset(const MachO::any_relocation_info &RE) {
-  return RE.r_word0;
+static uint32_t getRelocationOffset(const MCCASRelocation &RE) {
+  return RE.Words[0];
 }
 
 /// This helper function is used to partition a Fragment into 2 parts, the \p
@@ -2986,12 +2988,12 @@ static uint32_t getRelocationOffset(const MachO::any_relocation_info &RE) {
 /// the current fragment being processed. The \p RelocationBufferIndex is an out
 /// parameter and is the index into the \p RelocationBuffer, which is used to
 /// access the current relocation that has to be partitioned.
-static void
-partitionFragment(MCAssembler &Asm, SmallVector<char, 0> &Addends,
-                  SmallVector<char, 0> &FinalFragmentContents,
-                  ArrayRef<MachO::any_relocation_info> RelocationBuffer,
-                  const MCFragment &Fragment, uint64_t &RelocationBufferIndex,
-                  bool IsLittleEndian) {
+static void partitionFragment(MCAssembler &Asm, SmallVector<char, 0> &Addends,
+                              SmallVector<char, 0> &FinalFragmentContents,
+                              ArrayRef<MCCASRelocation> RelocationBuffer,
+                              const MCFragment &Fragment,
+                              uint64_t &RelocationBufferIndex,
+                              bool IsLittleEndian) {
   SmallVector<char, 0> FragmentContents;
   getFragmentContents(Fragment, FragmentContents);
   /// FragmentIndex: It denotes the index into the FragmentContents that is used
@@ -3157,7 +3159,7 @@ Error MCCASBuilder::buildFragments() {
     startAtom(Sec.curFragList()->Head->getAtom());
 
     SmallVector<char, 0> Addends;
-    ArrayRef<MachO::any_relocation_info> RelocationBuffer;
+    ArrayRef<MCCASRelocation> RelocationBuffer;
     MCDataFragmentMerger Merger(*this, &Sec);
     uint64_t RelocationBufferIndex = 0;
     // This is here for debugging purposes only, it is useful to know what the
@@ -3187,7 +3189,7 @@ Error MCCASBuilder::buildFragments() {
       if (Relocs != RelMap.end())
         RelocationBuffer = Relocs->second;
       else if (SectionRelocs.empty())
-        RelocationBuffer = ArrayRef<MachO::any_relocation_info>();
+        RelocationBuffer = ArrayRef<MCCASRelocation>();
       else
         RelocationBuffer = SectionRelocs;
 
@@ -3203,7 +3205,7 @@ Error MCCASBuilder::buildFragments() {
       // partitionFragment will put all the fragment contents in the
       // FinalFragmentContents, and the Addends buffer will be empty.
       if (ObjectWriter.getAddressSize() == 4) {
-        RelocationBuffer = ArrayRef<MachO::any_relocation_info>();
+        RelocationBuffer = ArrayRef<MCCASRelocation>();
         RelocationBufferIndex = 0;
       }
       partitionFragment(Asm, Addends, FinalFragmentContents, RelocationBuffer,
@@ -3313,11 +3315,6 @@ void MCCASBuilder::startSection(const MCSection *Sec) {
   CurrentSection = Sec;
   CurrentContext = &SectionContext;
 
-  // MCCASBuilder still stores relocations in the MachO layout.
-  auto ToMachO = [](const MCCASRelocation &R) {
-    return MachO::any_relocation_info{R.Words[0], R.Words[1]};
-  };
-
   if (RelocLocation == Atom) {
     // Build a map for lookup.
     ObjectWriter.casForEachRelocation(*Sec, [&](const MCFragment *F,
@@ -3331,17 +3328,17 @@ void MCCASBuilder::startSection(const MCSection *Sec) {
           Sec != DwarfSections.Names && Sec != DwarfSections.AppleNames &&
           Sec != DwarfSections.AppleTypes &&
           Sec != DwarfSections.AppleNamespace && Sec != DwarfSections.AppleObjC)
-        RelMap[F].push_back(ToMachO(R));
+        RelMap[F].push_back(R);
       else
         // A relocation without a fragment is encoded in the section as well.
-        SectionRelocs.push_back(ToMachO(R));
+        SectionRelocs.push_back(R);
     });
   }
 
   if (RelocLocation == Section) {
     ObjectWriter.casForEachRelocation(
         *Sec, [&](const MCFragment *, const MCCASRelocation &R) {
-          SectionRelocs.push_back(ToMachO(R));
+          SectionRelocs.push_back(R);
         });
   }
 }
@@ -3495,8 +3492,8 @@ Error MCAssemblerRef::materialize(raw_ostream &OS) const {
 
   for (auto &Sec : Reader.Relocations) {
     for (auto &Entry : llvm::reverse(Sec)) {
-      support::endian::write<uint32_t>(OS, Entry.r_word0, Reader.getEndian());
-      support::endian::write<uint32_t>(OS, Entry.r_word1, Reader.getEndian());
+      support::endian::write<uint32_t>(OS, Entry.Words[0], Reader.getEndian());
+      support::endian::write<uint32_t>(OS, Entry.Words[1], Reader.getEndian());
     }
   }
 

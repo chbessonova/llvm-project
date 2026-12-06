@@ -177,6 +177,7 @@
 #include "llvm/CAS/CASID.h"
 #include "llvm/CAS/ObjectStore.h"
 #include "llvm/MC/MCCASFormatSchemaBase.h"
+#include "llvm/MC/MCCASObjectWriter.h"
 #include "llvm/MCCAS/MCCASReader.h"
 #include "llvm/Support/BinaryStreamReader.h"
 #include "llvm/Support/Compiler.h"
@@ -540,12 +541,8 @@ public:
   LLVM_ABI Error buildFragment(const MCFragment &F, unsigned FragmentSize,
                                ArrayRef<char> FragmentContents);
 
-  ArrayRef<MachO::any_relocation_info> getSectionRelocs() const {
-    return SectionRelocs;
-  }
-  ArrayRef<MachO::any_relocation_info> getAtomRelocs() const {
-    return AtomRelocs;
-  }
+  ArrayRef<MCCASRelocation> getSectionRelocs() const { return SectionRelocs; }
+  ArrayRef<MCCASRelocation> getAtomRelocs() const { return AtomRelocs; }
 
   // Scratch space
   SmallString<8> FragmentData;
@@ -668,9 +665,9 @@ private:
       AtomContext;
   SmallVector<cas::ObjectRef> *CurrentContext;
 
-  SmallVector<MachO::any_relocation_info> AtomRelocs;
-  SmallVector<MachO::any_relocation_info> SectionRelocs;
-  DenseMap<const MCFragment *, SmallVector<MachO::any_relocation_info>> RelMap;
+  SmallVector<MCCASRelocation> AtomRelocs;
+  SmallVector<MCCASRelocation> SectionRelocs;
+  DenseMap<const MCFragment *, SmallVector<MCCASRelocation>> RelMap;
 
   DwarfSectionsCache DwarfSections;
 };
@@ -679,7 +676,7 @@ class MCCASReader {
 public:
   raw_ostream &OS;
 
-  std::vector<std::vector<MachO::any_relocation_info>> Relocations;
+  std::vector<std::vector<MCCASRelocation>> Relocations;
   SmallVector<char, 0> Addends;
   /// AddendBufferIndex: It denotes the index into the Addends that is used to
   /// copy the Fragment contents into the section buffer.
