@@ -39,6 +39,10 @@ public:
     return 1 << ((R.Words[1] >> 5) & 3);
   }
 
+  const MCSymbol *getAtom(const MCFragment &F) const override {
+    return F.getAtom();
+  }
+
   Error materialize(const MCAssemblerRef &Asm,
                     MCCASReader &Reader) const override;
 

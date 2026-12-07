@@ -1975,7 +1975,8 @@ private:
 
 Error MCDataFragmentMerger::tryMerge(const MCFragment &F, unsigned Size,
                                      ArrayRef<char> FinalFragmentContents) {
-  bool IsSameAtom = Builder.getCurrentAtom() == F.getAtom();
+  const MCSymbol *Atom = Builder.getFormat().getAtom(F);
+  bool IsSameAtom = Builder.getCurrentAtom() == Atom;
   bool Oversized = CurrentSize + Size > MCDataMergeThreshold;
   // TODO: Try merge align fragment?
   bool IsMergeableFragment = F.getKind() == MCFragment::FT_Relaxable ||
@@ -1994,7 +1995,7 @@ Error MCDataFragmentMerger::tryMerge(const MCFragment &F, unsigned Size,
     if (!IsSameAtom) {
       if (auto E = Builder.finalizeAtom())
         return E;
-      Builder.startAtom(F.getAtom());
+      Builder.startAtom(Atom);
     }
   }
 
@@ -3166,7 +3167,7 @@ Error MCCASBuilder::buildFragments() {
     startSection(&Sec);
 
     // Start subsection for first Atom.
-    startAtom(Sec.curFragList()->Head->getAtom());
+    startAtom(Format->getAtom(*Sec.curFragList()->Head));
 
     SmallVector<char, 0> Addends;
     ArrayRef<MCCASRelocation> RelocationBuffer;

@@ -519,6 +519,10 @@ public:
   virtual uint32_t getRelocationOffset(const MCCASRelocation &R) const = 0;
   virtual unsigned getRelocationSize(const MCCASRelocation &R) const = 0;
 
+  /// The atom \p F belongs to; MCCAS stores each atom in its own node. Null if
+  /// the format has no atoms: each section is then one atom.
+  virtual const MCSymbol *getAtom(const MCFragment &F) const { return nullptr; }
+
   /// Write the object file that \p Asm describes to the output of \p Reader.
   virtual Error materialize(const MCAssemblerRef &Asm,
                             MCCASReader &Reader) const = 0;
