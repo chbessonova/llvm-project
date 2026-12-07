@@ -3447,31 +3447,6 @@ Expected<MCAssemblerRef> MCAssemblerRef::create(const MCSchema &Schema,
   return get(B->build());
 }
 
-template <typename T>
-static Expected<T> findSectionFromAsm(const MCAssemblerRef &Asm) {
-  for (unsigned I = 1; I < Asm.getNumReferences(); ++I) {
-    auto Node = MCObjectProxy::get(
-        Asm.getSchema(), Asm.getSchema().CAS.getProxy(Asm.getReference(I)));
-    if (!Node)
-      return Node.takeError();
-    if (auto Ref = T::Cast(*Node))
-      return *Ref;
-  }
-
-  return createStringError(inconvertibleErrorCode(),
-                           "cannot locate the requested section");
-}
-
-template <typename T>
-static Expected<uint64_t> materializeData(raw_ostream &OS,
-                                          const MCAssemblerRef &Asm) {
-  auto Node = findSectionFromAsm<T>(Asm);
-  if (!Node)
-    return Node.takeError();
-
-  return Node->materialize(OS);
-}
-
 Error MCAssemblerRef::materialize(raw_ostream &OS) const {
   // Read the triple first.
   StringRef Remaining = getData();
@@ -3484,53 +3459,12 @@ Error MCAssemblerRef::materialize(raw_ostream &OS) const {
   Triple Target(*TripleStr);
 
   MCCASReader Reader(OS, Target, getSchema());
-  uint64_t Written = 0;
-  // MachOHeader.
-  auto HeaderSize = materializeData<HeaderRef>(OS, *this);
-  if (!HeaderSize)
-    return HeaderSize.takeError();
-  Written += *HeaderSize;
-
-  // SectionData.
-  auto SectionDataRef = findSectionFromAsm<GroupRef>(*this);
-  if (!SectionDataRef)
-    return SectionDataRef.takeError();
-  auto SectionDataSize = SectionDataRef->materialize(Reader);
-  if (!SectionDataSize)
-    return SectionDataSize.takeError();
-  Written += *SectionDataSize;
-
-  // Add padding to pointer size.
-  auto SectionDataPad =
-      offsetToAlignment(Written, Target.isArch64Bit() ? Align(8) : Align(4));
-  OS.write_zeros(SectionDataPad);
-
-  for (auto &Sec : Reader.Relocations) {
-    for (auto &Entry : llvm::reverse(Sec)) {
-      support::endian::write<uint32_t>(OS, Entry.Words[0], Reader.getEndian());
-      support::endian::write<uint32_t>(OS, Entry.Words[1], Reader.getEndian());
-    }
-  }
-
-  if (auto Relocations = findSectionFromAsm<RelocationsRef>(*this)) {
-    auto RelocSize = Relocations->materialize(OS);
-    if (!RelocSize)
-      return RelocSize.takeError();
-  } else
-    consumeError(Relocations.takeError()); // Relocations can be missing.
-
-  auto DCOrErr = materializeData<DataInCodeRef>(OS, *this);
-  if (!DCOrErr)
-    return DCOrErr.takeError();
-
-  auto SymTableRef = findSectionFromAsm<SymbolTableRef>(*this);
-  if (!SymTableRef)
-    return SymTableRef.takeError();
-  auto SymbolTableSize = SymTableRef->materialize(Reader);
-  if (!SymbolTableSize)
-    return SymbolTableSize.takeError();
-
-  return Error::success();
+  const MCCASFormatHandler *Format = Reader.getFormat();
+  if (!Format)
+    return createStringError(inconvertibleErrorCode(),
+                             "MCCAS does not support the object format of " +
+                                 Target.str());
+  return Format->materialize(*this, Reader);
 }
 
 MCCASReader::MCCASReader(raw_ostream &OS, const Triple &Target,

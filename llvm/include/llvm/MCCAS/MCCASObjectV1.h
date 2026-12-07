@@ -518,6 +518,10 @@ public:
   virtual unsigned getNumRelocationWords() const = 0;
   virtual uint32_t getRelocationOffset(const MCCASRelocation &R) const = 0;
   virtual unsigned getRelocationSize(const MCCASRelocation &R) const = 0;
+
+  /// Write the object file that \p Asm describes to the output of \p Reader.
+  virtual Error materialize(const MCAssemblerRef &Asm,
+                            MCCASReader &Reader) const = 0;
 };
 
 class MCCASBuilder {
@@ -721,6 +725,7 @@ public:
     return Node;
   }
 
+  const Triple &getTarget() const { return Target; }
   Triple::ArchType getArch() { return Target.getArch(); }
 
   uint8_t getAddressSize() { return Target.isArch32Bit() ? 4 : 8; }

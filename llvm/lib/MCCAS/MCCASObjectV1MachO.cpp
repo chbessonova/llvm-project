@@ -13,6 +13,7 @@
 
 #include "MCCASFormatHandlers.h"
 #include "llvm/MCCAS/MCCASObjectV1.h"
+#include "llvm/Support/EndianStream.h"
 
 using namespace llvm;
 using namespace llvm::mccasformats::v1;
@@ -38,10 +39,65 @@ public:
     return 1 << ((R.Words[1] >> 5) & 3);
   }
 
+  Error materialize(const MCAssemblerRef &Asm,
+                    MCCASReader &Reader) const override;
+
 private:
   bool IsLittleEndian;
 };
 } // namespace
+
+Error MachOFormatHandler::materialize(const MCAssemblerRef &Asm,
+                                      MCCASReader &Reader) const {
+  raw_ostream &OS = Reader.OS;
+  uint64_t Written = 0;
+  // MachOHeader.
+  auto HeaderSize = materializeData<HeaderRef>(OS, Asm);
+  if (!HeaderSize)
+    return HeaderSize.takeError();
+  Written += *HeaderSize;
+
+  // SectionData.
+  auto SectionDataRef = findSectionFromAsm<GroupRef>(Asm);
+  if (!SectionDataRef)
+    return SectionDataRef.takeError();
+  auto SectionDataSize = SectionDataRef->materialize(Reader);
+  if (!SectionDataSize)
+    return SectionDataSize.takeError();
+  Written += *SectionDataSize;
+
+  // Add padding to pointer size.
+  auto SectionDataPad = offsetToAlignment(
+      Written, Reader.getTarget().isArch64Bit() ? Align(8) : Align(4));
+  OS.write_zeros(SectionDataPad);
+
+  for (auto &Sec : Reader.Relocations) {
+    for (auto &Entry : llvm::reverse(Sec)) {
+      support::endian::write<uint32_t>(OS, Entry.Words[0], Reader.getEndian());
+      support::endian::write<uint32_t>(OS, Entry.Words[1], Reader.getEndian());
+    }
+  }
+
+  if (auto Relocations = findSectionFromAsm<RelocationsRef>(Asm)) {
+    auto RelocSize = Relocations->materialize(OS);
+    if (!RelocSize)
+      return RelocSize.takeError();
+  } else
+    consumeError(Relocations.takeError()); // Relocations can be missing.
+
+  auto DCOrErr = materializeData<DataInCodeRef>(OS, Asm);
+  if (!DCOrErr)
+    return DCOrErr.takeError();
+
+  auto SymTableRef = findSectionFromAsm<SymbolTableRef>(Asm);
+  if (!SymTableRef)
+    return SymTableRef.takeError();
+  auto SymbolTableSize = SymTableRef->materialize(Reader);
+  if (!SymbolTableSize)
+    return SymbolTableSize.takeError();
+
+  return Error::success();
+}
 
 std::unique_ptr<MCCASFormatHandler>
 mccasformats::v1::createMachOFormatHandler(bool IsLittleEndian) {
