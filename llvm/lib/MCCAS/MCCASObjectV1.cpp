@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/MCCAS/MCCASObjectV1.h"
+#include "MCCASFormatHandlers.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/BinaryFormat/MachO.h"
 #include "llvm/CAS/CASID.h"
@@ -332,22 +333,45 @@ Expected<PaddingRef> PaddingRef::get(Expected<MCObjectProxy> Ref) {
   return PaddingRef(*Specific);
 }
 
-static void writeRelocations(ArrayRef<MCCASRelocation> Rels,
+MCCASFormatHandler::~MCCASFormatHandler() = default;
+
+std::unique_ptr<MCCASFormatHandler>
+MCCASFormatHandler::create(const Triple &Target) {
+  if (Target.isOSBinFormatMachO())
+    return createMachOFormatHandler(Target.isLittleEndian());
+  return nullptr;
+}
+
+static void writeRelocations(const MCCASFormatHandler &Format,
+                             ArrayRef<MCCASRelocation> Rels,
                              SmallVectorImpl<char> &Data) {
+  // A word that the format doesn't store would be lost.
+  assert(all_of(Rels,
+                [&](const MCCASRelocation &R) {
+                  return all_of(
+                      drop_begin(R.Words, Format.getNumRelocationWords()),
+                      [](uint32_t W) { return W == 0; });
+                }) &&
+         "relocation word not stored by the format is nonzero");
+  unsigned NumWords = Format.getNumRelocationWords();
   for (auto Rel : Rels) {
     // FIXME: Might be better just encode raw data?
-    writeVBR8(Rel.Words[0], Data);
-    writeVBR8(Rel.Words[1], Data);
+    for (unsigned I = 0; I != NumWords; ++I)
+      writeVBR8(Rel.Words[I], Data);
   }
 }
 
 static Error decodeRelocations(MCCASReader &Reader, StringRef Data) {
+  const MCCASFormatHandler *Format = Reader.getFormat();
+  if (!Format && !Data.empty())
+    return createStringError(inconvertibleErrorCode(),
+                             "cannot decode the relocations of an unsupported "
+                             "object format");
   while (!Data.empty()) {
     MCCASRelocation Rel;
-    if (auto E = consumeVBR8(Data, Rel.Words[0]))
-      return E;
-    if (auto E = consumeVBR8(Data, Rel.Words[1]))
-      return E;
+    for (unsigned I = 0, E = Format->getNumRelocationWords(); I != E; ++I)
+      if (auto Err = consumeVBR8(Data, Rel.Words[I]))
+        return Err;
     Reader.Relocations.back().push_back(Rel);
   }
   return Error::success();
@@ -693,7 +717,7 @@ Expected<SectionRef> SectionRef::create(MCCASBuilder &MB,
   if (auto E = encodeReferences(Fragments, B->Data, B->Refs))
     return std::move(E);
 
-  writeRelocations(MB.getSectionRelocs(), B->Data);
+  writeRelocations(MB.getFormat(), MB.getSectionRelocs(), B->Data);
 
   return get(B->build());
 }
@@ -706,7 +730,7 @@ DebugInfoSectionRef::create(MCCASBuilder &MB,
     return B.takeError();
 
   append_range(B->Refs, ChildrenNode);
-  writeRelocations(MB.getSectionRelocs(), B->Data);
+  writeRelocations(MB.getFormat(), MB.getSectionRelocs(), B->Data);
   return get(B->build());
 }
 
@@ -720,7 +744,7 @@ DebugAbbrevSectionRef::create(MCCASBuilder &MB,
   if (auto E = encodeReferences(Fragments, B->Data, B->Refs))
     return std::move(E);
 
-  writeRelocations(MB.getSectionRelocs(), B->Data);
+  writeRelocations(MB.getFormat(), MB.getSectionRelocs(), B->Data);
   return get(B->build());
 }
 
@@ -734,7 +758,7 @@ DebugLineSectionRef::create(MCCASBuilder &MB,
   if (auto E = encodeReferences(Fragments, B->Data, B->Refs))
     return std::move(E);
 
-  writeRelocations(MB.getSectionRelocs(), B->Data);
+  writeRelocations(MB.getFormat(), MB.getSectionRelocs(), B->Data);
   return get(B->build());
 }
 
@@ -748,7 +772,7 @@ DebugStringSectionRef::create(MCCASBuilder &MB,
   if (auto E = encodeReferences(Fragments, B->Data, B->Refs))
     return std::move(E);
 
-  writeRelocations(MB.getSectionRelocs(), B->Data);
+  writeRelocations(MB.getFormat(), MB.getSectionRelocs(), B->Data);
   return get(B->build());
 }
 
@@ -763,7 +787,7 @@ static Error createGenericDebugSection(MCCASBuilder &MB,
   if (auto E = SectionTy::encodeReferences(Fragments, Data, Refs))
     return E;
 
-  writeRelocations(MB.getSectionRelocs(), Data);
+  writeRelocations(MB.getFormat(), MB.getSectionRelocs(), Data);
   return Error::success();
 }
 
@@ -1506,7 +1530,7 @@ Expected<AtomRef> AtomRef::create(MCCASBuilder &MB,
   if (auto E = encodeReferences(Fragments, B->Data, B->Refs))
     return std::move(E);
 
-  writeRelocations(MB.getAtomRelocs(), B->Data);
+  writeRelocations(MB.getFormat(), MB.getAtomRelocs(), B->Data);
 
   return get(B->build());
 }
@@ -2964,19 +2988,6 @@ static void getFragmentContents(const MCFragment &Fragment,
   }
 }
 
-// The relocations are MachO relocations: Words[0] and Words[1] are r_word0 and
-// r_word1 of MachO::any_relocation_info.
-static unsigned getRelocationSize(const MCCASRelocation &RE,
-                                  bool IsLittleEndian) {
-  if (IsLittleEndian)
-    return 1 << ((RE.Words[1] >> 25) & 3);
-  return 1 << ((RE.Words[1] >> 5) & 3);
-}
-
-static uint32_t getRelocationOffset(const MCCASRelocation &RE) {
-  return RE.Words[0];
-}
-
 /// This helper function is used to partition a Fragment into 2 parts, the \p
 /// FinalFragmentContents will contain the contents of the Fragment that will
 /// deduplicate and will be stored as part of a *FragmentRef or a
@@ -2993,7 +3004,7 @@ static void partitionFragment(MCAssembler &Asm, SmallVector<char, 0> &Addends,
                               ArrayRef<MCCASRelocation> RelocationBuffer,
                               const MCFragment &Fragment,
                               uint64_t &RelocationBufferIndex,
-                              bool IsLittleEndian) {
+                              const MCCASFormatHandler &Format) {
   SmallVector<char, 0> FragmentContents;
   getFragmentContents(Fragment, FragmentContents);
   /// FragmentIndex: It denotes the index into the FragmentContents that is used
@@ -3008,7 +3019,7 @@ static void partitionFragment(MCAssembler &Asm, SmallVector<char, 0> &Addends,
   for (; RelocationBufferIndex < RelocationBuffer.size();
        RelocationBufferIndex++) {
     auto Reloc = RelocationBuffer[RelocationBufferIndex];
-    uint32_t RelocOffset = getRelocationOffset(Reloc);
+    uint32_t RelocOffset = Format.getRelocationOffset(Reloc);
     if (PrevOffset == RelocOffset)
       continue;
     uint64_t FragmentOffset = Asm.getFragmentOffset(Fragment);
@@ -3027,9 +3038,8 @@ static void partitionFragment(MCAssembler &Asm, SmallVector<char, 0> &Addends,
       // Addend vector.
       Addends.append(FragmentContents.data() + RelocOffsetInFragment,
                      FragmentContents.data() + RelocOffsetInFragment +
-                         getRelocationSize(Reloc, IsLittleEndian));
-      FragmentIndex =
-          RelocOffsetInFragment + getRelocationSize(Reloc, IsLittleEndian);
+                         Format.getRelocationSize(Reloc));
+      FragmentIndex = RelocOffsetInFragment + Format.getRelocationSize(Reloc);
       PrevOffset = RelocOffset;
     } else
       break;
@@ -3209,8 +3219,7 @@ Error MCCASBuilder::buildFragments() {
         RelocationBufferIndex = 0;
       }
       partitionFragment(Asm, Addends, FinalFragmentContents, RelocationBuffer,
-                        F, RelocationBufferIndex,
-                        ObjectWriter.Target.isLittleEndian());
+                        F, RelocationBufferIndex, *Format);
       TotalFragmentWithoutAddendsSize += FinalFragmentContents.size();
       LLVM_DEBUG(dbgs() << "Size of all fragment data without addends: "
                         << TotalFragmentWithoutAddendsSize << "\n");
@@ -3389,7 +3398,13 @@ Expected<MCAssemblerRef> MCAssemblerRef::create(const MCSchema &Schema,
                                                 MCCASObjectWriter &ObjectWriter,
                                                 MCAssembler &Asm,
                                                 raw_ostream *DebugOS) {
-  MCCASBuilder Builder(Schema, ObjectWriter, Asm, DebugOS);
+  std::unique_ptr<MCCASFormatHandler> Format =
+      MCCASFormatHandler::create(ObjectWriter.Target);
+  if (!Format)
+    return createStringError(inconvertibleErrorCode(),
+                             "MCCAS does not support the object format of " +
+                                 ObjectWriter.Target.str());
+  MCCASBuilder Builder(Schema, ObjectWriter, Asm, std::move(Format), DebugOS);
 
   if (auto E = Builder.prepare())
     return std::move(E);
@@ -3520,7 +3535,8 @@ Error MCAssemblerRef::materialize(raw_ostream &OS) const {
 
 MCCASReader::MCCASReader(raw_ostream &OS, const Triple &Target,
                          const MCSchema &Schema)
-    : OS(OS), Target(Target), Schema(Schema) {}
+    : OS(OS), Target(Target), Schema(Schema),
+      Format(MCCASFormatHandler::create(Target)) {}
 
 Expected<uint64_t> MCCASReader::materializeGroup(cas::ObjectRef ID) {
   auto Node = MCObjectProxy::get(Schema, Schema.CAS.getProxy(ID));
@@ -3671,11 +3687,11 @@ MCCASReader::reconstructSection(SmallVectorImpl<char> &SectionBuffer,
   /// partitioning.
   if (!Addends.empty()) {
     for (auto Reloc : Relocations.back()) {
-      auto RelocationOffsetInSection = getRelocationOffset(Reloc);
+      // Relocations were decoded, so the format is supported.
+      auto RelocationOffsetInSection = Format->getRelocationOffset(Reloc);
       if (PrevOffset == RelocationOffsetInSection)
         continue;
-      auto RelocationSize =
-          getRelocationSize(Reloc, getEndian() == endianness::little);
+      auto RelocationSize = Format->getRelocationSize(Reloc);
       /// NumOfBytesToReloc: This denotes the number of bytes needed to be
       /// copied into the \p SectionBuffer before we copy the next addend.
       auto NumOfBytesToReloc = RelocationOffsetInSection - SectionBuffer.size();

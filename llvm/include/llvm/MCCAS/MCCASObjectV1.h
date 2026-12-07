@@ -505,6 +505,21 @@ LLVM_ABI DwarfSectionsCache getDwarfSections(MCAssembler &Asm);
 LLVM_ABI Expected<size_t>
 getSizeFromDwarfHeaderAndSkip(BinaryStreamReader &Reader);
 
+/// What MCCAS needs to know about an object file format. MCCASBuilder and
+/// MCCASReader each create it from the object's triple, so that encoding and
+/// decoding agree.
+class LLVM_ABI MCCASFormatHandler {
+public:
+  /// The handler for \p Target's object format, or null if MCCAS doesn't
+  /// support it.
+  static std::unique_ptr<MCCASFormatHandler> create(const Triple &Target);
+  virtual ~MCCASFormatHandler();
+
+  virtual unsigned getNumRelocationWords() const = 0;
+  virtual uint32_t getRelocationOffset(const MCCASRelocation &R) const = 0;
+  virtual unsigned getRelocationSize(const MCCASRelocation &R) const = 0;
+};
+
 class MCCASBuilder {
 public:
   cas::ObjectStore &CAS;
@@ -514,10 +529,13 @@ public:
   raw_ostream *DebugOS;
 
   MCCASBuilder(const MCSchema &Schema, MCCASObjectWriter &ObjectWriter,
-               MCAssembler &Asm, raw_ostream *DebugOS)
+               MCAssembler &Asm, std::unique_ptr<MCCASFormatHandler> Format,
+               raw_ostream *DebugOS)
       : CAS(Schema.CAS), ObjectWriter(ObjectWriter), Schema(Schema), Asm(Asm),
         DebugOS(DebugOS), FragmentOS(FragmentData), CurrentContext(&Sections),
-        DwarfSections(getDwarfSections(Asm)) {}
+        DwarfSections(getDwarfSections(Asm)), Format(std::move(Format)) {
+    assert(this->Format && "MCCASBuilder needs a format handler");
+  }
 
   LLVM_ABI Error prepare();
   LLVM_ABI Error buildMachOHeader();
@@ -540,6 +558,8 @@ public:
 
   LLVM_ABI Error buildFragment(const MCFragment &F, unsigned FragmentSize,
                                ArrayRef<char> FragmentContents);
+
+  const MCCASFormatHandler &getFormat() const { return *Format; }
 
   ArrayRef<MCCASRelocation> getSectionRelocs() const { return SectionRelocs; }
   ArrayRef<MCCASRelocation> getAtomRelocs() const { return AtomRelocs; }
@@ -670,6 +690,7 @@ private:
   DenseMap<const MCFragment *, SmallVector<MCCASRelocation>> RelMap;
 
   DwarfSectionsCache DwarfSections;
+  std::unique_ptr<MCCASFormatHandler> Format;
 };
 
 class MCCASReader {
@@ -689,6 +710,9 @@ public:
   }
 
   bool isLittleEndian() { return Target.isLittleEndian(); }
+
+  /// Null if MCCAS doesn't support the object format.
+  const MCCASFormatHandler *getFormat() const { return Format.get(); }
 
   Expected<MCObjectProxy> getObjectProxy(cas::ObjectRef ID) {
     auto Node = MCObjectProxy::get(Schema, Schema.CAS.getProxy(ID));
@@ -716,6 +740,7 @@ public:
 private:
   const Triple &Target;
   const MCSchema &Schema;
+  std::unique_ptr<MCCASFormatHandler> Format;
 };
 
 class DebugInfoSectionRef : public SpecificRef<DebugInfoSectionRef> {
