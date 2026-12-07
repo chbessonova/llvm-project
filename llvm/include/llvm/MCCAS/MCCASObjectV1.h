@@ -713,9 +713,7 @@ public:
 
   LLVM_ABI MCCASReader(raw_ostream &OS, const Triple &Target,
                        const MCSchema &Schema);
-  endianness getEndian() {
-    return Target.isLittleEndian() ? endianness::little : endianness::big;
-  }
+  endianness getEndian() { return mccasformats::getEndian(Target); }
 
   bool isLittleEndian() { return Target.isLittleEndian(); }
 
@@ -732,7 +730,7 @@ public:
   const Triple &getTarget() const { return Target; }
   Triple::ArchType getArch() { return Target.getArch(); }
 
-  uint8_t getAddressSize() { return Target.isArch32Bit() ? 4 : 8; }
+  uint8_t getAddressSize() { return mccasformats::getAddressSize(Target); }
 
   LLVM_ABI Expected<uint64_t> materializeGroup(cas::ObjectRef ID);
   LLVM_ABI Expected<uint64_t>

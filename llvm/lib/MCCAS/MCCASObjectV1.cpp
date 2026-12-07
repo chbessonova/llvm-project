@@ -2034,8 +2034,7 @@ static Error writeAlignFragment(MCCASBuilder &Builder, const MCFragment &AF,
                                    Twine(Count) + " bytes");
     return Error::success();
   }
-  auto Endian = Builder.ObjectWriter.Target.isLittleEndian() ? endianness::little
-                                                             : endianness::big;
+  auto Endian = Builder.ObjectWriter.getEndian();
   for (uint64_t I = 0; I != Count; ++I) {
     switch (AF.getAlignFillLen()) {
     default:

@@ -17,6 +17,7 @@
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/bit.h"
 #include "llvm/MC/MCCASFormatSchemaBase.h"
 #include "llvm/MC/MCTargetOptions.h"
 #include "llvm/Support/Compiler.h"
@@ -32,6 +33,16 @@ class MCAssembler;
 class MCContext;
 class MCFragment;
 class MCSection;
+
+namespace mccasformats {
+inline uint8_t getAddressSize(const Triple &Target) {
+  return Target.isArch32Bit() ? 4 : 8;
+}
+
+inline endianness getEndian(const Triple &Target) {
+  return Target.isLittleEndian() ? endianness::little : endianness::big;
+}
+} // namespace mccasformats
 
 /// A relocation as raw words. The object format defines what they mean; words
 /// it doesn't use are zero.
@@ -56,7 +67,10 @@ public:
                     raw_pwrite_stream *CasIDOS);
   virtual ~MCCASObjectWriter();
 
-  uint8_t getAddressSize() const { return Target.isArch32Bit() ? 4 : 8; }
+  uint8_t getAddressSize() const {
+    return mccasformats::getAddressSize(Target);
+  }
+  endianness getEndian() const { return mccasformats::getEndian(Target); }
 
   /// Start a stage: getContent() returns what is written from here on.
   void resetBuffer() { OSOffset = InternalOS.tell(); }
