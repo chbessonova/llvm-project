@@ -22,7 +22,9 @@ namespace llvm {
 /// A DWARFObject implementation that just supports enough to
 /// dwarfdump section contents.
 class CASDWARFObject : public DWARFObject {
-  bool Is64Bit = true;
+  // Taken from the triple when the root node is visited. The defaults are for
+  // dumps that start below the root.
+  uint8_t AddressSize = 8;
   bool IsLittleEndian = true;
   Triple Target;
   SmallVector<uint8_t> DebugStringSection;
@@ -52,7 +54,7 @@ public:
   StringRef getFileName() const override { return "CAS"; }
   ArrayRef<SectionName> getSectionNames() const override { return {}; }
   bool isLittleEndian() const override { return IsLittleEndian; }
-  uint8_t getAddressSize() const override { return Is64Bit ? 8 : 4; }
+  uint8_t getAddressSize() const override { return AddressSize; }
   StringRef getAbbrevSection() const override {
     return toStringRef(DebugAbbrevSection);
   }

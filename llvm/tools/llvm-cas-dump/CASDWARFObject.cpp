@@ -13,7 +13,6 @@
 #include "llvm/DebugInfo/DWARF/DWARFDataExtractor.h"
 #include "llvm/DebugInfo/DWARF/DWARFDebugAbbrev.h"
 #include "llvm/DebugInfo/DWARF/DWARFDebugLine.h"
-#include "llvm/Object/MachO.h"
 #include "llvm/Support/BinaryStreamReader.h"
 #include "llvm/Support/DataExtractor.h"
 #include "llvm/Support/FormatVariadic.h"
@@ -21,48 +20,6 @@
 using namespace llvm;
 using namespace llvm::cas;
 using namespace llvm::mccasformats::v1;
-
-namespace {
-/// Parse the MachO header to extract details such as endianness.
-/// Unfortunately object::MachOObjectfile() doesn't support parsing
-/// incomplete files.
-struct MachOHeaderParser {
-  bool Is64Bit = true;
-  bool IsLittleEndian = true;
-
-  /// Stolen from MachOObjectfile.
-  template <typename T>
-  Expected<T> getStructOrErr(StringRef Data, const char *P) {
-    // Don't read before the beginning or past the end of the file
-    if (P < Data.begin() || P + sizeof(T) > Data.end())
-      return make_error<llvm::object::GenericBinaryError>(
-          "Structure read out-of-range");
-
-    T Cmd;
-    memcpy(&Cmd, P, sizeof(T));
-    if (IsLittleEndian != sys::IsLittleEndianHost)
-      MachO::swapStruct(Cmd);
-    return Cmd;
-  }
-
-  /// Parse an mc::header.
-  Error parse(StringRef Data) {
-    // MachO 64-bit header.
-    const char *P = Data.data();
-    auto Header64 = getStructOrErr<MachO::mach_header_64>(Data, P);
-    P += sizeof(MachO::mach_header_64);
-    if (!Header64)
-      return Header64.takeError();
-    if (Header64->magic == MachO::MH_MAGIC_64) {
-      Is64Bit = true;
-      IsLittleEndian = true;
-    } else {
-      return make_error<object::GenericBinaryError>("Unsupported MachO format");
-    }
-    return Error::success();
-  }
-};
-} // namespace
 
 Error CASDWARFObject::discoverDwarfSections(ObjectRef CASObj) {
   if (CASObj == Schema.getRootNodeTypeID())
@@ -84,14 +41,10 @@ Error CASDWARFObject::discoverDwarfSections(MCObjectProxy MCObj) {
     auto TripleStr = Remaining.take_front(NormalizedTripleSize);
     Triple Target(TripleStr);
     this->Target = Target;
+    AddressSize = mccasformats::getAddressSize(Target);
+    IsLittleEndian = Target.isLittleEndian();
   }
-  if (HeaderRef::Cast(MCObj)) {
-    MachOHeaderParser P;
-    if (Error Err = P.parse(MCObj.getData()))
-      return Err;
-    Is64Bit = P.Is64Bit;
-    IsLittleEndian = P.IsLittleEndian;
-  } else if (auto LineSectionRef = DebugLineSectionRef::Cast(MCObj)) {
+  if (auto LineSectionRef = DebugLineSectionRef::Cast(MCObj)) {
     raw_svector_ostream OS(DebugLineSection);
     MCCASReader Reader(OS, Target, MCObj.getSchema());
     auto Written = LineSectionRef->materialize(Reader);
