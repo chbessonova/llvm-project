@@ -79,7 +79,7 @@ std::unique_ptr<MCObjectWriter> MCAsmBackend::createCASObjectWriter(
                                 std::move(Schema), MCOpts.ResultCallBack,
                                 CasIDOS);
   default:
-    llvm_unreachable("unexpected object format");
+    return nullptr;
   }
 }
 // END MCCAS

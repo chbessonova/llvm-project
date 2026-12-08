@@ -770,6 +770,15 @@ int main(int argc, char **argv) {
           *OS, TheTriple, *CAS, MCOptions, MCCASBackendMode,
           std::make_unique<mccasformats::v1::MCSchema>(*CAS),
           CasIDOS ? &CasIDOS->os() : nullptr);
+      if (!CASBackendWriter) {
+        // No streamer owns these yet.
+        delete MAB;
+        delete CE;
+        WithColor::error(errs(), ProgName)
+            << "the CAS backend does not support the object format of "
+            << TheTriple.str() << '\n';
+        return 1;
+      }
     }
     // END MCCAS
     Str.reset(TheTarget->createMCObjectStreamer(

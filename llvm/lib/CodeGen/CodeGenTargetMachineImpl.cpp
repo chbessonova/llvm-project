@@ -214,6 +214,14 @@ CodeGenTargetMachineImpl::createMCStreamer(raw_pwrite_stream &Out,
           Options.MCOptions.CASObjMode,
           std::make_unique<mccasformats::v1::MCSchema>(*Options.MCOptions.CAS),
           CasIDOS);
+      if (!CASBackendWriter) {
+        // No streamer owns these yet.
+        delete MAB;
+        delete MCE;
+        return createStringError(
+            inconvertibleErrorCode(),
+            "the CAS backend does not support the object format of " + T.str());
+      }
     }
     // END MCCAS
     AsmStreamer.reset(getTarget().createMCObjectStreamer(

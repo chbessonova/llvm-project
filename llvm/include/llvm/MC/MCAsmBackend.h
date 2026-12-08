@@ -96,7 +96,8 @@ public:
   createObjectWriter(raw_pwrite_stream &OS) const;
 
   // BEGIN MCCAS
-  /// Create a CAS object writer for the assembler backend.
+  /// Create a CAS object writer for the assembler backend. Returns null if the
+  /// CAS backend does not support the object format.
   std::unique_ptr<MCObjectWriter>
   createCASObjectWriter(raw_pwrite_stream &OS, const Triple &TT,
                         cas::ObjectStore &CAS, const MCTargetOptions &MCOpts,
