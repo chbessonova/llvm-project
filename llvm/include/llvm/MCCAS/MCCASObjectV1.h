@@ -546,10 +546,10 @@ public:
   }
 
   LLVM_ABI Error prepare();
-  LLVM_ABI Error buildMachOHeader();
+  LLVM_ABI Error buildHeader();
   LLVM_ABI Error buildFragments();
   LLVM_ABI Error buildRelocations();
-  LLVM_ABI Error buildDataInCodeRegion();
+  LLVM_ABI Error buildLinkEdit();
   LLVM_ABI Error buildSymbolTable();
 
   LLVM_ABI void startGroup();

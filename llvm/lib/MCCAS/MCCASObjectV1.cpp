@@ -1925,7 +1925,7 @@ Error MCCASBuilder::prepare() {
   return Error::success();
 }
 
-Error MCCASBuilder::buildMachOHeader() {
+Error MCCASBuilder::buildHeader() {
   ObjectWriter.resetBuffer();
   ObjectWriter.casWriteHeader(Asm);
   auto Header = HeaderRef::create(*this, ObjectWriter.getContent());
@@ -3269,10 +3269,10 @@ Error MCCASBuilder::buildRelocations() {
   return Error::success();
 }
 
-Error MCCASBuilder::buildDataInCodeRegion() {
+Error MCCASBuilder::buildLinkEdit() {
   ObjectWriter.resetBuffer();
   ObjectWriter.casWriteLinkEdit(Asm);
-  auto Data = DataInCodeRef::create(*this, ObjectWriter.getContent());
+  auto Data = LinkEditRef::create(*this, ObjectWriter.getContent());
   if (!Data)
     return Data.takeError();
 
@@ -3409,7 +3409,7 @@ Expected<MCAssemblerRef> MCAssemblerRef::create(const MCSchema &Schema,
   if (auto E = Builder.prepare())
     return std::move(E);
 
-  if (auto E = Builder.buildMachOHeader())
+  if (auto E = Builder.buildHeader())
     return std::move(E);
 
   if (auto E = Builder.buildFragments())
@@ -3427,7 +3427,7 @@ Expected<MCAssemblerRef> MCAssemblerRef::create(const MCSchema &Schema,
   if (auto E = Builder.buildRelocations())
     return std::move(E);
 
-  if (auto E = Builder.buildDataInCodeRegion())
+  if (auto E = Builder.buildLinkEdit())
     return std::move(E);
 
   if (auto E = Builder.buildSymbolTable())

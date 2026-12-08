@@ -89,7 +89,7 @@ Error MachOFormatHandler::materialize(const MCAssemblerRef &Asm,
   } else
     consumeError(Relocations.takeError()); // Relocations can be missing.
 
-  auto DCOrErr = materializeData<DataInCodeRef>(OS, Asm);
+  auto DCOrErr = materializeData<LinkEditRef>(OS, Asm);
   if (!DCOrErr)
     return DCOrErr.takeError();
 

@@ -14,7 +14,9 @@
 
 CASV1_SIMPLE_DATA_REF(HeaderRef, mc:header)
 CASV1_SIMPLE_DATA_REF(RelocationsRef, mc:relocations)
-CASV1_SIMPLE_DATA_REF(DataInCodeRef, mc:data_in_code)
+// The output of MCCASObjectWriter::casWriteLinkEdit(). The kind string predates
+// the name: changing it would change the CAS ID of every object.
+CASV1_SIMPLE_DATA_REF(LinkEditRef, mc:data_in_code)
 CASV1_SIMPLE_DATA_REF(CStringRef, mc:cstring)
 CASV1_SIMPLE_DATA_REF(MergedFragmentRef, mc:merged_fragment)
 CASV1_SIMPLE_DATA_REF(DebugStrRef, mc:debug_string)
