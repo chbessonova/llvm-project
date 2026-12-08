@@ -199,6 +199,15 @@ private:
   void setWeakDefaultNames();
   void assignSectionNumbers();
   void assignFileOffsets();
+
+  // BEGIN MCCAS
+  // The stages of writeObject(), in the order it calls them.
+  void prepareObject();
+  void writeHeader();
+  void writeSections();
+  void writeSymbols();
+  void writeStringTable();
+  // END MCCAS
 };
 
 WinCOFFObjectWriter::WinCOFFObjectWriter(
@@ -1061,9 +1070,9 @@ static std::time_t getTime() {
   return Now;
 }
 
-uint64_t WinCOFFWriter::writeObject() {
-  uint64_t StartOffset = W.OS.tell();
-
+// BEGIN MCCAS
+void WinCOFFWriter::prepareObject() {
+  // END MCCAS
   setWeakDefaultNames();
   if (Mode != DwoOnly)
     createFileSymbols();
@@ -1185,11 +1194,18 @@ uint64_t WinCOFFWriter::writeObject() {
     // Have deterministic output if /INCREMENTAL isn't needed. Also matches GNU.
     Header.TimeDateStamp = 0;
   }
+  // BEGIN MCCAS
+}
 
-  // Write it all to disk...
+void WinCOFFWriter::writeHeader() {
+  // END MCCAS
   WriteFileHeader(Header);
   writeSectionHeaders();
+  // BEGIN MCCAS
+}
 
+void WinCOFFWriter::writeSections() {
+  // END MCCAS
 #ifndef NDEBUG
   sections::iterator I = Sections.begin();
   sections::iterator IE = Sections.end();
@@ -1209,17 +1225,31 @@ uint64_t WinCOFFWriter::writeObject() {
 
   assert(W.OS.tell() == Header.PointerToSymbolTable &&
          "Header::PointerToSymbolTable is insane!");
+  // BEGIN MCCAS
+}
 
-  // Write a symbol table.
+void WinCOFFWriter::writeSymbols() {
+  // END MCCAS
   for (auto &Symbol : Symbols)
     if (Symbol->getIndex() != -1)
       WriteSymbol(*Symbol);
+  // BEGIN MCCAS
+}
 
-  // Write a string table, which completes the entire COFF file.
-  Strings.write(W.OS);
+void WinCOFFWriter::writeStringTable() { Strings.write(W.OS); }
+
+uint64_t WinCOFFWriter::writeObject() {
+  uint64_t StartOffset = W.OS.tell();
+
+  prepareObject();
+  writeHeader();
+  writeSections();
+  writeSymbols();
+  writeStringTable();
 
   return W.OS.tell() - StartOffset;
 }
+// END MCCAS
 
 int WinCOFFWriter::getSectionNumber(const MCSection &Section) const {
   return SectionMap.at(&Section)->Number;
