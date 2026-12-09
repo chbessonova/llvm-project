@@ -10,6 +10,9 @@
 #define LLVM_MC_MCWINCOFFOBJECTWRITER_H
 
 #include "llvm/MC/MCObjectWriter.h"
+// BEGIN MCCAS
+#include "llvm/ADT/STLFunctionalExtras.h"
+// END MCCAS
 #include <memory>
 
 namespace llvm {
@@ -19,6 +22,11 @@ class MCContext;
 class MCFixup;
 class MCValue;
 class raw_pwrite_stream;
+// BEGIN MCCAS
+namespace COFF {
+struct relocation;
+} // namespace COFF
+// END MCCAS
 
 class MCWinCOFFObjectTargetWriter : public MCObjectTargetWriter {
   virtual void anchor();
@@ -45,7 +53,10 @@ public:
 
 class WinCOFFWriter;
 
-class WinCOFFObjectWriter final : public MCObjectWriter {
+// BEGIN MCCAS
+// Not final: WinCOFFCASWriter derives from it.
+class WinCOFFObjectWriter : public MCObjectWriter {
+  // END MCCAS
   friend class WinCOFFWriter;
 
   std::unique_ptr<MCWinCOFFObjectTargetWriter> TargetObjectWriter;
@@ -57,6 +68,10 @@ public:
                       raw_pwrite_stream &OS);
   WinCOFFObjectWriter(std::unique_ptr<MCWinCOFFObjectTargetWriter> MOTW,
                       raw_pwrite_stream &OS, raw_pwrite_stream &DwoOS);
+  // BEGIN MCCAS
+  // Out of line: WinCOFFWriter is incomplete here.
+  ~WinCOFFObjectWriter() override;
+  // END MCCAS
 
   // MCObjectWriter interface implementation.
   void reset() override;
@@ -72,6 +87,23 @@ public:
                         MCValue Target, uint64_t &FixedValue) override;
   uint64_t writeObject() override;
   int getSectionNumber(const MCSection &Section) const;
+
+  // BEGIN MCCAS
+protected:
+  // The stages of writeObject(), in the order it calls them.
+  void prepareObject();
+  void writeHeader();
+  void writeSections();
+  void writeSymbols();
+  void writeStringTable();
+  /// Store the section checksums without writing the sections.
+  void computeSectionChecksums();
+  /// Call \p Callback for each relocation of \p Sec, in the order
+  /// writeSections() writes them.
+  void forEachRelocation(
+      const MCSection &Sec,
+      function_ref<void(const COFF::relocation &)> Callback) const;
+  // END MCCAS
 };
 
 /// Construct a new Win COFF writer instance.

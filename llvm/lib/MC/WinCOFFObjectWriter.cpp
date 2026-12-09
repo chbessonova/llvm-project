@@ -211,6 +211,8 @@ private:
   /// Store each section's checksum, as writeSections() does, without writing
   /// the sections. Call it after prepareObject().
   void computeSectionChecksums();
+
+  friend class WinCOFFObjectWriter;
   // END MCCAS
 };
 
@@ -227,6 +229,9 @@ WinCOFFObjectWriter::WinCOFFObjectWriter(
                                                 WinCOFFWriter::NonDwoOnly)),
       DwoWriter(std::make_unique<WinCOFFWriter>(*this, DwoOS,
                                                 WinCOFFWriter::DwoOnly)) {}
+// BEGIN MCCAS
+WinCOFFObjectWriter::~WinCOFFObjectWriter() = default;
+// END MCCAS
 
 static bool isDwoSection(const MCSection &Sec) {
   return Sec.getName().ends_with(".dwo");
@@ -1354,6 +1359,32 @@ uint64_t WinCOFFObjectWriter::writeObject() {
 int WinCOFFObjectWriter::getSectionNumber(const MCSection &Section) const {
   return ObjWriter->getSectionNumber(Section);
 }
+
+// BEGIN MCCAS
+void WinCOFFObjectWriter::prepareObject() { ObjWriter->prepareObject(); }
+
+void WinCOFFObjectWriter::writeHeader() { ObjWriter->writeHeader(); }
+
+void WinCOFFObjectWriter::writeSections() { ObjWriter->writeSections(); }
+
+void WinCOFFObjectWriter::writeSymbols() { ObjWriter->writeSymbols(); }
+
+void WinCOFFObjectWriter::writeStringTable() { ObjWriter->writeStringTable(); }
+
+void WinCOFFObjectWriter::computeSectionChecksums() {
+  ObjWriter->computeSectionChecksums();
+}
+
+void WinCOFFObjectWriter::forEachRelocation(
+    const MCSection &Sec,
+    function_ref<void(const COFF::relocation &)> Callback) const {
+  const COFFSection *S = ObjWriter->SectionMap.lookup(&Sec);
+  if (!S)
+    return;
+  for (const COFFRelocation &R : S->Relocations)
+    Callback(R.Data);
+}
+// END MCCAS
 
 MCWinCOFFObjectTargetWriter::MCWinCOFFObjectTargetWriter(unsigned Machine_)
     : Machine(Machine_) {}
