@@ -207,6 +207,10 @@ private:
   void writeSections();
   void writeSymbols();
   void writeStringTable();
+
+  /// Store each section's checksum, as writeSections() does, without writing
+  /// the sections. Call it after prepareObject().
+  void computeSectionChecksums();
   // END MCCAS
 };
 
@@ -613,6 +617,17 @@ void WinCOFFWriter::WriteRelocation(const COFF::relocation &R) {
   W.write<uint16_t>(R.Type);
 }
 
+// BEGIN MCCAS
+static uint32_t getSectionChecksum(ArrayRef<char> Contents) {
+  // Calculate our CRC with an initial value of '0', this is not how
+  // JamCRC is specified but it aligns with the expected output.
+  JamCRC JC(/*Init=*/0);
+  JC.update(ArrayRef(reinterpret_cast<const uint8_t *>(Contents.data()),
+                     Contents.size()));
+  return JC.getCRC();
+}
+// END MCCAS
+
 // Write MCSec's contents. What this function does is essentially
 // "Asm.writeSectionData(&MCSec)", but it's a bit complicated
 // because it needs to compute a CRC.
@@ -626,11 +641,9 @@ uint32_t WinCOFFWriter::writeSectionContents(const MCSection &MCSec) {
   // Write the section contents to the object file.
   W.OS << Buf;
 
-  // Calculate our CRC with an initial value of '0', this is not how
-  // JamCRC is specified but it aligns with the expected output.
-  JamCRC JC(/*Init=*/0);
-  JC.update(ArrayRef(reinterpret_cast<uint8_t *>(Buf.data()), Buf.size()));
-  return JC.getCRC();
+  // BEGIN MCCAS
+  return getSectionChecksum(Buf);
+  // END MCCAS
 }
 
 void WinCOFFWriter::writeSection(const COFFSection &Sec) {
@@ -648,6 +661,11 @@ void WinCOFFWriter::writeSection(const COFFSection &Sec) {
     COFFSymbol::AuxiliarySymbols &AuxSyms = Sec.Symbol->Aux;
     assert(AuxSyms.size() == 1 && AuxSyms[0].AuxType == ATSectionDefinition);
     AuxSymbol &SecDef = AuxSyms[0];
+    // BEGIN MCCAS
+    assert((SecDef.Aux.SectionDefinition.CheckSum == 0 ||
+            SecDef.Aux.SectionDefinition.CheckSum == CRC) &&
+           "computeSectionChecksums() disagrees with writeSection()");
+    // END MCCAS
     SecDef.Aux.SectionDefinition.CheckSum = CRC;
   } else if (isUninitializedData(Sec)) {
     // Error if fixups or non-zero bytes are present.
@@ -677,6 +695,23 @@ void WinCOFFWriter::writeSection(const COFFSection &Sec) {
   for (const auto &Relocation : Sec.Relocations)
     WriteRelocation(Relocation.Data);
 }
+
+// BEGIN MCCAS
+void WinCOFFWriter::computeSectionChecksums() {
+  SmallVector<char, 0> Buf;
+  for (const std::unique_ptr<COFFSection> &Sec : Sections) {
+    // The sections that writeSection() computes a checksum for.
+    if (Sec->Number == -1 || Sec->Header.PointerToRawData == 0)
+      continue;
+    Buf.clear();
+    raw_svector_ostream VecOS(Buf);
+    Asm->writeSectionData(VecOS, Sec->MCSection);
+    COFFSymbol::AuxiliarySymbols &AuxSyms = Sec->Symbol->Aux;
+    assert(AuxSyms.size() == 1 && AuxSyms[0].AuxType == ATSectionDefinition);
+    AuxSyms[0].Aux.SectionDefinition.CheckSum = getSectionChecksum(Buf);
+  }
+}
+// END MCCAS
 
 // Create .file symbols.
 void WinCOFFWriter::createFileSymbols() {
