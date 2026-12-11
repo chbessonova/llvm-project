@@ -18,6 +18,9 @@
 #include "llvm/MC/MCObjectWriter.h"
 #include "llvm/MC/MCSPIRVObjectWriter.h"
 #include "llvm/MC/MCWasmObjectWriter.h"
+// BEGIN MCCAS
+#include "llvm/MC/MCWinCOFFCASWriter.h"
+// END MCCAS
 #include "llvm/MC/MCWinCOFFObjectWriter.h"
 #include "llvm/MC/MCXCOFFObjectWriter.h"
 #include <cassert>
@@ -78,6 +81,10 @@ std::unique_ptr<MCObjectWriter> MCAsmBackend::createCASObjectWriter(
                                 TT, CAS, Mode, OS, Endian == endianness::little,
                                 std::move(Schema), MCOpts.ResultCallBack,
                                 CasIDOS);
+  case Triple::COFF:
+    return createWinCOFFCASWriter(
+        cast<MCWinCOFFObjectTargetWriter>(std::move(TW)), TT, CAS, Mode, OS,
+        std::move(Schema), MCOpts.ResultCallBack, CasIDOS);
   default:
     return nullptr;
   }
