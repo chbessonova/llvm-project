@@ -25,6 +25,8 @@ namespace v1 {
 std::unique_ptr<MCCASFormatHandler>
 createMachOFormatHandler(bool IsLittleEndian);
 
+std::unique_ptr<MCCASFormatHandler> createCOFFFormatHandler();
+
 template <typename T>
 Expected<T> findSectionFromAsm(const MCAssemblerRef &Asm) {
   for (unsigned I = 1; I < Asm.getNumReferences(); ++I) {

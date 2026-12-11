@@ -339,6 +339,8 @@ std::unique_ptr<MCCASFormatHandler>
 MCCASFormatHandler::create(const Triple &Target) {
   if (Target.isOSBinFormatMachO())
     return createMachOFormatHandler(Target.isLittleEndian());
+  if (Target.isOSBinFormatCOFF())
+    return createCOFFFormatHandler();
   return nullptr;
 }
 
@@ -1918,6 +1920,11 @@ DwarfSectionsCache mccasformats::v1::getDwarfSections(MCAssembler &Asm) {
 }
 
 Error MCCASBuilder::prepare() {
+  if (!isSupportedTarget(ObjectWriter.Target))
+    return createStringError(inconvertibleErrorCode(),
+                             "MCCAS does not support the object format of " +
+                                 ObjectWriter.Target.str());
+
   ObjectWriter.resetBuffer();
   ObjectWriter.casPrepare(Asm);
   assert(ObjectWriter.getContent().empty() &&
