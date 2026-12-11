@@ -103,6 +103,10 @@ protected:
   void forEachRelocation(
       const MCSection &Sec,
       function_ref<void(const COFF::relocation &)> Callback) const;
+  /// Whether the file header gets a timestamp, for incremental linking.
+  bool isIncrementalLinkerCompatible() const {
+    return IncrementalLinkerCompatible;
+  }
   // END MCCAS
 };
 

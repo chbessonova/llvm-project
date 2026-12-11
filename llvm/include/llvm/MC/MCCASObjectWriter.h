@@ -114,6 +114,11 @@ protected:
   raw_pwrite_stream &getInternalOS() { return InternalOS; }
   /// All stages written so far; in Verify mode, the whole object file.
   StringRef getInternalBuffer() const { return InternalBuffer; }
+  /// Empty the internal stream, so that the next object starts at offset 0.
+  void resetInternalBuffer() {
+    InternalBuffer.clear();
+    OSOffset = 0;
+  }
 
 private:
   raw_pwrite_stream &OS;

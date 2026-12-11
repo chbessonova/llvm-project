@@ -82,6 +82,7 @@ add_llvm_component_library(LLVMMC
   StringTableBuilder.cpp
   TargetRegistry.cpp
   WasmObjectWriter.cpp
+  WinCOFFCASWriter.cpp
   WinCOFFObjectWriter.cpp
   XCOFFObjectWriter.cpp
 
