@@ -529,6 +529,15 @@ public:
   /// Write the object file that \p Asm describes to the output of \p Reader.
   virtual Error materialize(const MCAssemblerRef &Asm,
                             MCCASReader &Reader) const = 0;
+
+  using SectionRelocationLists = ArrayRef<std::vector<MCCASRelocation>>;
+
+  /// Run after writing each section, including sections with no relocations.
+  /// The hook receives the relocation lists added by that section.
+  virtual Error onSectionRelocations(raw_ostream &,
+                                     SectionRelocationLists) const {
+    return Error::success();
+  }
 };
 
 class MCCASBuilder {

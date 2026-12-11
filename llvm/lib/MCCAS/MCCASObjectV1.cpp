@@ -636,9 +636,11 @@ Expected<uint64_t> GroupRef::materialize(MCCASReader &Reader,
   if (!Refs)
     return Refs.takeError();
 
+  // MCAssemblerRef::materialize() checks the handler before dispatch.
+  const MCCASFormatHandler &Format = *Reader.getFormat();
   for (auto ID : *Refs) {
+    size_t FirstRelocations = Reader.Relocations.size();
     auto Node = Reader.getObjectProxy(ID);
-    uint64_t FragSize = 0;
     if (!Node)
       return Node.takeError();
     if (auto AbbrevRef = DebugAbbrevSectionRef::Cast(*Node)) {
@@ -656,21 +658,25 @@ Expected<uint64_t> GroupRef::materialize(MCCASReader &Reader,
             Reader.materializeDebugAbbrevUnopt(ArrayRef(AbbrevRefs));
         if (!FragmentSize)
           return FragmentSize.takeError();
-        FragSize = *FragmentSize;
+        Size += *FragmentSize;
       } else {
         auto FragmentSize =
             materializeAbbrevFromTagImpl(Reader, *AbbrevRef, ArrayRef(*Refs));
         if (!FragmentSize)
           return FragmentSize.takeError();
-        FragSize = *FragmentSize;
+        Size += *FragmentSize;
       }
-      Size += FragSize;
-      continue;
+    } else {
+      auto FragmentSize = Reader.materializeGroup(ID);
+      if (!FragmentSize)
+        return FragmentSize.takeError();
+      Size += *FragmentSize;
     }
-    auto FragmentSize = Reader.materializeGroup(ID);
-    if (!FragmentSize)
-      return FragmentSize.takeError();
-    Size += *FragmentSize;
+
+    auto NewRelocations =
+        ArrayRef(Reader.Relocations).drop_front(FirstRelocations);
+    if (Error E = Format.onSectionRelocations(Reader.OS, NewRelocations))
+      return std::move(E);
   }
 
   if (!Remaining.empty())
