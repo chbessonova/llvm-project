@@ -25,18 +25,6 @@
 // NOFORMAT: error: MCCAS does not support the object format of [[TRIPLE]]
 // NOFORMAT-NOT: error:
 //
-// Object output requires materialization, including under lit's default backend.
-//
-// RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
-// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-native %s -o %t/x.obj \
-// RUN:   2>&1 | FileCheck %s --check-prefix=NOWRITE
-// RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj \
-// RUN:   -mccas-experimental-coff -cas=%t/cas %s -o %t/x.obj 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=NOWRITE
-//
-// NOWRITE: error: MCCAS does not support writing COFF objects yet
-// NOWRITE-NOT: error:
-//
 // The timestamp check runs before the format handler lookup.
 //
 // RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
