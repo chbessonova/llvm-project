@@ -17,6 +17,12 @@
 // RUN: cmp %t/x64.obj %t/x64.verify.obj
 // RUN: cmp %t/x64.casid %t/x64.native.obj.casid
 // RUN: cmp %t/x64.casid %t/x64.verify.obj.casid
+// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
+// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
+// RUN:   -mc-cas-reloc-encode-in=Section --mccas-emit-casid-file \
+// RUN:   %s -o %t/x64.section.obj
+// RUN: cmp %t/x64.obj %t/x64.section.obj
+// RUN: cmp %t/x64.casid %t/x64.section.obj.casid
 // RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj %s -o %t/a64.obj
 // RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-casid %s -o %t/a64.casid
@@ -30,6 +36,12 @@
 // RUN: cmp %t/a64.obj %t/a64.verify.obj
 // RUN: cmp %t/a64.casid %t/a64.native.obj.casid
 // RUN: cmp %t/a64.casid %t/a64.verify.obj.casid
+// RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
+// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
+// RUN:   -mc-cas-reloc-encode-in=Section --mccas-emit-casid-file \
+// RUN:   %s -o %t/a64.section.obj
+// RUN: cmp %t/a64.obj %t/a64.section.obj
+// RUN: cmp %t/a64.casid %t/a64.section.obj.casid
 //
 // Also exercise the CAS backend selected by lit.local.cfg.
 //

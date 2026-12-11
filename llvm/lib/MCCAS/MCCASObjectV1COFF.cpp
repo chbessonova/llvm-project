@@ -33,6 +33,14 @@ public:
     return std::nullopt;
   }
 
+  RelEncodeLoc getDefaultRelocationLocation() const override {
+    return RelEncodeLoc::Section;
+  }
+
+  bool isSupportedRelocationLocation(RelEncodeLoc Location) const override {
+    return Location == RelEncodeLoc::Section;
+  }
+
   Error materialize(const MCAssemblerRef &Asm,
                     MCCASReader &Reader) const override;
   Error onSectionRelocations(raw_ostream &OS,

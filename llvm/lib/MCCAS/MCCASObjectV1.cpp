@@ -66,17 +66,22 @@ cl::opt<bool>
                             "just stored as one cas block per section"),
                    cl::init(false));
 
-enum RelEncodeLoc {
-  Atom,
-  Section,
-  CompileUnit,
-};
+using RelEncodeLoc = MCCASFormatHandler::RelEncodeLoc;
 
 cl::opt<RelEncodeLoc> RelocLocation(
     "mc-cas-reloc-encode-in", cl::desc("Where to put relocation in encoding"),
-    cl::values(clEnumVal(Atom, "In atom"), clEnumVal(Section, "In section"),
-               clEnumVal(CompileUnit, "In compile unit")),
-    cl::init(Atom));
+    cl::values(clEnumValN(RelEncodeLoc::Atom, "Atom", "In atom"),
+               clEnumValN(RelEncodeLoc::Section, "Section", "In section"),
+               clEnumValN(RelEncodeLoc::CompileUnit, "CompileUnit",
+                          "In compile unit")),
+    cl::init(RelEncodeLoc::Unspecified));
+
+static RelEncodeLoc getRelocLocation(const MCCASFormatHandler &Format) {
+  RelEncodeLoc Location = RelocLocation.getValue();
+  if (Location == RelEncodeLoc::Unspecified)
+    return Format.getDefaultRelocationLocation();
+  return Location;
+}
 
 // COFF support is being brought up incrementally and is not functional yet.
 // Until it is, isSupportedTarget() admits COFF only on request, so that runs
@@ -1930,6 +1935,10 @@ Error MCCASBuilder::prepare() {
     return createStringError(inconvertibleErrorCode(),
                              "MCCAS does not support the object format of " +
                                  ObjectWriter.Target.str());
+  if (!Format->isSupportedRelocationLocation(getRelocLocation(*Format)))
+    return createStringError(inconvertibleErrorCode(),
+                             "unsupported -mc-cas-reloc-encode-in value for " +
+                                 ObjectWriter.Target.str());
 
   ObjectWriter.resetBuffer();
   ObjectWriter.casPrepare(Asm);
@@ -3067,6 +3076,7 @@ static void partitionFragment(MCAssembler &Asm, SmallVector<char, 0> &Addends,
 
 Error MCCASBuilder::buildFragments() {
   startGroup();
+  bool RelocationsInAtoms = getRelocLocation(*Format) == RelEncodeLoc::Atom;
 
   for (const MCSection &Sec : Asm) {
     if (Sec.isBssSection())
@@ -3206,7 +3216,7 @@ Error MCCASBuilder::buildFragments() {
     (void)TotalFragmentWithoutAddendsSize;
     for (const MCFragment &F : Sec) {
       auto Relocs = RelMap.find(&F);
-      if (RelocLocation == Atom) {
+      if (RelocationsInAtoms) {
         if (Relocs != RelMap.end()) {
           AtomRelocs.append(Relocs->second.begin(), Relocs->second.end());
           // Reset RelocationBufferIndex if Relocations exist per Fragment. This
@@ -3276,11 +3286,12 @@ Error MCCASBuilder::buildFragments() {
 
 Error MCCASBuilder::buildRelocations() {
   ObjectWriter.resetBuffer();
-  if (ObjectWriter.Mode == CASBackendMode::Verify ||
-      RelocLocation == CompileUnit)
+  bool RelocationsInCompileUnit =
+      getRelocLocation(*Format) == RelEncodeLoc::CompileUnit;
+  if (ObjectWriter.Mode == CASBackendMode::Verify || RelocationsInCompileUnit)
     ObjectWriter.casWriteRelocations(Asm);
 
-  if (RelocLocation == CompileUnit) {
+  if (RelocationsInCompileUnit) {
     auto Relocs = RelocationsRef::create(*this, ObjectWriter.getContent());
     if (!Relocs)
       return Relocs.takeError();
@@ -3346,7 +3357,8 @@ void MCCASBuilder::startSection(const MCSection *Sec) {
   CurrentSection = Sec;
   CurrentContext = &SectionContext;
 
-  if (RelocLocation == Atom) {
+  auto Location = getRelocLocation(*Format);
+  if (Location == RelEncodeLoc::Atom) {
     // Build a map for lookup.
     ObjectWriter.casForEachRelocation(*Sec, [&](const MCFragment *F,
                                                 const MCCASRelocation &R) {
@@ -3364,9 +3376,7 @@ void MCCASBuilder::startSection(const MCSection *Sec) {
         // A relocation without a fragment is encoded in the section as well.
         SectionRelocs.push_back(R);
     });
-  }
-
-  if (RelocLocation == Section) {
+  } else if (Location == RelEncodeLoc::Section) {
     ObjectWriter.casForEachRelocation(
         *Sec, [&](const MCFragment *, const MCCASRelocation &R) {
           SectionRelocs.push_back(R);

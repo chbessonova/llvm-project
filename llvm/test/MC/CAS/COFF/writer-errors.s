@@ -25,6 +25,20 @@
 // NOFORMAT: error: MCCAS does not support the object format of [[TRIPLE]]
 // NOFORMAT-NOT: error:
 //
+// Reject explicit relocation modes other than Section.
+//
+// RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
+// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-casid \
+// RUN:   -mc-cas-reloc-encode-in=Atom %s -o %t/x.obj 2>&1 | FileCheck %s \
+// RUN:   --check-prefix=RELOC-MODE -DTRIPLE=x86_64-pc-windows-msvc
+// RUN: not llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
+// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-native \
+// RUN:   -mc-cas-reloc-encode-in=CompileUnit %s -o %t/x.obj 2>&1 | FileCheck %s \
+// RUN:   --check-prefix=RELOC-MODE -DTRIPLE=aarch64-pc-windows-msvc
+//
+// RELOC-MODE: error: unsupported -mc-cas-reloc-encode-in value for [[TRIPLE]]
+// RELOC-MODE-NOT: error:
+//
 // The timestamp check runs before the format handler lookup.
 //
 // RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \

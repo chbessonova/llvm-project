@@ -522,6 +522,16 @@ public:
   virtual std::optional<unsigned>
   getRelocationSize(const MCCASRelocation &R) const = 0;
 
+  enum class RelEncodeLoc { Atom, Section, CompileUnit, Unspecified };
+
+  virtual RelEncodeLoc getDefaultRelocationLocation() const {
+    return RelEncodeLoc::Atom;
+  }
+
+  virtual bool isSupportedRelocationLocation(RelEncodeLoc Location) const {
+    return Location != RelEncodeLoc::Unspecified;
+  }
+
   /// The atom \p F belongs to; MCCAS stores each atom in its own node. Null if
   /// the format has no atoms: each section is then one atom.
   virtual const MCSymbol *getAtom(const MCFragment &F) const { return nullptr; }
