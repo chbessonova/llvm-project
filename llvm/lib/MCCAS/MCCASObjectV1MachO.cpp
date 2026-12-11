@@ -32,7 +32,8 @@ public:
     return R.Words[0];
   }
 
-  unsigned getRelocationSize(const MCCASRelocation &R) const override {
+  std::optional<unsigned>
+  getRelocationSize(const MCCASRelocation &R) const override {
     // 1 << r_length; where r_length is in r_word1 depends on the endianness.
     if (IsLittleEndian)
       return 1 << ((R.Words[1] >> 25) & 3);

@@ -517,7 +517,10 @@ public:
 
   virtual unsigned getNumRelocationWords() const = 0;
   virtual uint32_t getRelocationOffset(const MCCASRelocation &R) const = 0;
-  virtual unsigned getRelocationSize(const MCCASRelocation &R) const = 0;
+  /// An unknown size (std::nullopt) keeps all addends in the section's
+  /// fragment data.
+  virtual std::optional<unsigned>
+  getRelocationSize(const MCCASRelocation &R) const = 0;
 
   /// The atom \p F belongs to; MCCAS stores each atom in its own node. Null if
   /// the format has no atoms: each section is then one atom.

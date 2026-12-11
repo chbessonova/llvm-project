@@ -3029,6 +3029,8 @@ static void partitionFragment(MCAssembler &Asm, SmallVector<char, 0> &Addends,
       /// the start of the section, we need to normalize this value to start at
       /// the start of the Fragment instead.
       uint32_t RelocOffsetInFragment = RelocOffset - FragmentOffset;
+      // The caller only partitions sections whose relocation sizes are known.
+      unsigned RelocSize = *Format.getRelocationSize(Reloc);
       // Copy contents of fragment upto relocation addend data in the
       // FinalFragmentContents.
       FinalFragmentContents.append(FragmentContents.data() + FragmentIndex,
@@ -3038,8 +3040,8 @@ static void partitionFragment(MCAssembler &Asm, SmallVector<char, 0> &Addends,
       // Addend vector.
       Addends.append(FragmentContents.data() + RelocOffsetInFragment,
                      FragmentContents.data() + RelocOffsetInFragment +
-                         Format.getRelocationSize(Reloc));
-      FragmentIndex = RelocOffsetInFragment + Format.getRelocationSize(Reloc);
+                         RelocSize);
+      FragmentIndex = RelocOffsetInFragment + RelocSize;
       PrevOffset = RelocOffset;
     } else
       break;
@@ -3165,6 +3167,17 @@ Error MCCASBuilder::buildFragments() {
     // Start Subsection for one section.
     startSection(&Sec);
 
+    // On 64-bit targets, extract addends only if every relocation size is known.
+    auto HasKnownSize = [&](const MCCASRelocation &R) {
+      return Format->getRelocationSize(R).has_value();
+    };
+    bool PartitionAddends =
+        ObjectWriter.getAddressSize() != 4 &&
+        all_of(SectionRelocs, HasKnownSize) &&
+        all_of(RelMap, [&](const auto &FragmentRelocs) {
+          return all_of(FragmentRelocs.second, HasKnownSize);
+        });
+
     // Start subsection for first Atom.
     startAtom(Format->getAtom(*Sec.curFragList()->Head));
 
@@ -3209,12 +3222,8 @@ Error MCCASBuilder::buildFragments() {
         continue;
 
       SmallVector<char, 0> FinalFragmentContents;
-      // Set the RelocationBuffer to be an empty ArrayRef, and the
-      // RelocationBufferIndex to zero if the architecture is 32-bit, because we
-      // do not support relocation partitioning on 32-bit platforms. With this,
-      // partitionFragment will put all the fragment contents in the
-      // FinalFragmentContents, and the Addends buffer will be empty.
-      if (ObjectWriter.getAddressSize() == 4) {
+      // An empty relocation list keeps the addends in the fragment data.
+      if (!PartitionAddends) {
         RelocationBuffer = ArrayRef<MCCASRelocation>();
         RelocationBufferIndex = 0;
       }
@@ -3615,17 +3624,18 @@ MCCASReader::reconstructSection(SmallVectorImpl<char> &SectionBuffer,
   /// copied the addend out of the Addends at a particular offset, we should
   /// skip all relocations that matches the same offset.
   int64_t PrevOffset = -1;
-  /// If the \p Addends buffer is empty, there was no AddendsRef for this
-  /// section, this is either because no \p Relocations exist in this section,
-  /// or this is 32-bit architecture, where we do not support relocation
-  /// partitioning.
+  // A section without separate addends can be copied from its fragments.
   if (!Addends.empty()) {
     for (auto Reloc : Relocations.back()) {
       // Relocations were decoded, so the format is supported.
       auto RelocationOffsetInSection = Format->getRelocationOffset(Reloc);
       if (PrevOffset == RelocationOffsetInSection)
         continue;
-      auto RelocationSize = Format->getRelocationSize(Reloc);
+      std::optional<unsigned> RelocationSize = Format->getRelocationSize(Reloc);
+      if (!RelocationSize)
+        return createStringError(inconvertibleErrorCode(),
+                                 "a section with addends has a relocation "
+                                 "of unknown size");
       /// NumOfBytesToReloc: This denotes the number of bytes needed to be
       /// copied into the \p SectionBuffer before we copy the next addend.
       auto NumOfBytesToReloc = RelocationOffsetInSection - SectionBuffer.size();
@@ -3637,8 +3647,8 @@ MCCASReader::reconstructSection(SmallVectorImpl<char> &SectionBuffer,
       // Copy the relocation addend.
       SectionBuffer.append(Addends.begin() + AddendBufferIndex,
                            Addends.begin() + AddendBufferIndex +
-                               RelocationSize);
-      AddendBufferIndex += RelocationSize;
+                               *RelocationSize);
+      AddendBufferIndex += *RelocationSize;
       PrevOffset = RelocationOffsetInSection;
     }
   }
