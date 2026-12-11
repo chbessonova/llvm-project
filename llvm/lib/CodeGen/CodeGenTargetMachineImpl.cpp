@@ -209,6 +209,14 @@ CodeGenTargetMachineImpl::createMCStreamer(raw_pwrite_stream &Out,
     // BEGIN MCCAS
     std::unique_ptr<MCObjectWriter> CASBackendWriter;
     if (Options.UseCASBackend) {
+      if (DwoOut) {
+        // No streamer owns these yet.
+        delete MAB;
+        delete MCE;
+        return createStringError(inconvertibleErrorCode(),
+                                 "the CAS backend does not support writing "
+                                 "split DWARF to a separate file");
+      }
       CASBackendWriter = MAB->createCASObjectWriter(
           Out, getTargetTriple(), *Options.MCOptions.CAS, Options.MCOptions,
           Options.MCOptions.CASObjMode,

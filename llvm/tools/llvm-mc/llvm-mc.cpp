@@ -766,6 +766,15 @@ int main(int argc, char **argv) {
                           llvm::sys::Process::GetEnv("LLVM_TEST_CAS_BACKEND"));
 
     if (UseCASBackend) {
+      if (DwoOut) {
+        // No streamer owns these yet.
+        delete MAB;
+        delete CE;
+        WithColor::error(errs(), ProgName)
+            << "the CAS backend does not support writing split DWARF to a "
+               "separate file\n";
+        return 1;
+      }
       CASBackendWriter = MAB->createCASObjectWriter(
           *OS, TheTriple, *CAS, MCOptions, MCCASBackendMode,
           std::make_unique<mccasformats::v1::MCSchema>(*CAS),
