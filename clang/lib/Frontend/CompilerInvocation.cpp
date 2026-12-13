@@ -5698,7 +5698,9 @@ bool CompilerInvocation::CreateFromArgsImpl(
       Diags.Report(diag::err_fe_incompatible_option_with_write_xattr)
           << "-fcasid-output";
   }
-  if (Res.getCodeGenOpts().UseCASBackend && !T.isOSBinFormatMachO())
+  // The backend checks target support after parsing -mllvm options.
+  if (Res.getCodeGenOpts().UseCASBackend && !T.isOSBinFormatMachO() &&
+      !T.isOSBinFormatCOFF())
     Diags.Report(diag::err_fe_mccas_incompatible_target) << T.str();
   // END CAS
 
