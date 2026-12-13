@@ -16,6 +16,7 @@
 #define LLVM_LIB_MCCAS_MCCASFORMATHANDLERS_H
 
 #include "llvm/MCCAS/MCCASObjectV1.h"
+#include "llvm/TargetParser/Triple.h"
 #include <memory>
 
 namespace llvm {
@@ -25,7 +26,8 @@ namespace v1 {
 std::unique_ptr<MCCASFormatHandler>
 createMachOFormatHandler(bool IsLittleEndian);
 
-std::unique_ptr<MCCASFormatHandler> createCOFFFormatHandler();
+std::unique_ptr<MCCASFormatHandler>
+createCOFFFormatHandler(Triple::ArchType Arch);
 
 template <typename T>
 Expected<T> findSectionFromAsm(const MCAssemblerRef &Asm) {

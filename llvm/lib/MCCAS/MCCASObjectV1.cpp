@@ -348,7 +348,7 @@ MCCASFormatHandler::create(const Triple &Target) {
   if (Target.isOSBinFormatMachO())
     return createMachOFormatHandler(Target.isLittleEndian());
   if (Target.isOSBinFormatCOFF())
-    return createCOFFFormatHandler();
+    return createCOFFFormatHandler(Target.getArch());
   return nullptr;
 }
 

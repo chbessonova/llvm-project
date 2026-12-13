@@ -11,6 +11,7 @@
 // RUN:   | FileCheck %s
 //
 // Each initialized section uses one atom node and shares the empty padding.
+// The .data relocations patch all 16 bytes, stored separately in mc:addends.
 // Symbol records use mc:data_in_code. The string table splits at NUL bytes.
 //
 // CHECK:      CASID File Name: {{.*}}x64.casid
@@ -25,6 +26,7 @@
 // CHECK-NEXT:       mc:atom [[DATA_ATOM:llvmcas://[0-9a-f]+]]
 // CHECK-NEXT:         mc:data [[DATA:llvmcas://[0-9a-f]+]]
 // CHECK-NEXT:       mc:padding [[PAD]]
+// CHECK-NEXT:       mc:addends [[ADDENDS:llvmcas://[0-9a-f]+]]
 // CHECK-NEXT:     mc:section [[RDATA:llvmcas://[0-9a-f]+]]
 // CHECK-NEXT:       mc:atom
 // CHECK-NEXT:         mc:data
@@ -37,8 +39,8 @@
 // CHECK-NEXT:     mc:cstring
 // CHECK-NOT:  mc:
 //
-// The AArch64 object shares the .data atom and bytes with x86_64. The
-// target-specific relocations are stored in the .data section node.
+// The AArch64 object shares the .data atom and addends with x86_64.
+// The .data section node carries the target-specific relocations.
 //
 // CHECK:      CASID File Name: {{.*}}a64.casid
 // CHECK-NEXT: mc:assembler
@@ -52,6 +54,7 @@
 // CHECK-NEXT:       mc:atom [[DATA_ATOM]]
 // CHECK-NEXT:         mc:data [[DATA]]
 // CHECK-NEXT:       mc:padding [[PAD]]
+// CHECK-NEXT:       mc:addends [[ADDENDS]]
 // CHECK-NEXT:     mc:section [[RDATA]]
 // CHECK-NEXT:       mc:atom
 // CHECK-NEXT:         mc:data

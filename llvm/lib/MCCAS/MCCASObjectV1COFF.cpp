@@ -13,6 +13,7 @@
 
 #include "MCCASFormatHandlers.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/BinaryFormat/COFF.h"
 #include "llvm/Support/EndianStream.h"
 #include <algorithm>
 #include <tuple>
@@ -50,6 +51,8 @@ private:
 /// COFF::relocation.
 class COFFFormatHandler final : public MCCASFormatHandler {
 public:
+  explicit COFFFormatHandler(Triple::ArchType Arch) : Arch(Arch) {}
+
   unsigned getNumRelocationWords() const override { return 3; }
 
   uint32_t getRelocationOffset(const MCCASRelocation &R) const override {
@@ -57,9 +60,7 @@ public:
   }
 
   std::optional<unsigned>
-  getRelocationSize(const MCCASRelocation &) const override {
-    return std::nullopt;
-  }
+  getRelocationSize(const MCCASRelocation &R) const override;
 
   RelEncodeLoc getDefaultRelocationLocation() const override {
     return RelEncodeLoc::Section;
@@ -84,8 +85,72 @@ public:
 private:
   Expected<AddendRanges>
   getSectionAddendRanges(ArrayRef<MCCASRelocation> Relocs) const;
+
+  Triple::ArchType Arch;
 };
 } // namespace
+
+std::optional<unsigned>
+COFFFormatHandler::getRelocationSize(const MCCASRelocation &R) const {
+  uint32_t Type = R.Words[2];
+  switch (Arch) {
+  case Triple::x86_64:
+    switch (Type) {
+    case COFF::IMAGE_REL_AMD64_ABSOLUTE:
+      return 0;
+    case COFF::IMAGE_REL_AMD64_SECREL7:
+      return 1;
+    case COFF::IMAGE_REL_AMD64_SECTION:
+      return 2;
+    case COFF::IMAGE_REL_AMD64_ADDR32:
+    case COFF::IMAGE_REL_AMD64_ADDR32NB:
+    case COFF::IMAGE_REL_AMD64_REL32:
+    case COFF::IMAGE_REL_AMD64_REL32_1:
+    case COFF::IMAGE_REL_AMD64_REL32_2:
+    case COFF::IMAGE_REL_AMD64_REL32_3:
+    case COFF::IMAGE_REL_AMD64_REL32_4:
+    case COFF::IMAGE_REL_AMD64_REL32_5:
+    case COFF::IMAGE_REL_AMD64_SECREL:
+    case COFF::IMAGE_REL_AMD64_TOKEN:
+    case COFF::IMAGE_REL_AMD64_SREL32:
+    case COFF::IMAGE_REL_AMD64_SSPAN32:
+      return 4;
+    case COFF::IMAGE_REL_AMD64_ADDR64:
+      return 8;
+    }
+    break;
+  case Triple::aarch64:
+    // Preserve the whole instruction for instruction relocations.
+    switch (Type) {
+    case COFF::IMAGE_REL_ARM64_ABSOLUTE:
+      return 0;
+    case COFF::IMAGE_REL_ARM64_SECTION:
+      return 2;
+    case COFF::IMAGE_REL_ARM64_ADDR32:
+    case COFF::IMAGE_REL_ARM64_ADDR32NB:
+    case COFF::IMAGE_REL_ARM64_BRANCH26:
+    case COFF::IMAGE_REL_ARM64_PAGEBASE_REL21:
+    case COFF::IMAGE_REL_ARM64_REL21:
+    case COFF::IMAGE_REL_ARM64_PAGEOFFSET_12A:
+    case COFF::IMAGE_REL_ARM64_PAGEOFFSET_12L:
+    case COFF::IMAGE_REL_ARM64_SECREL:
+    case COFF::IMAGE_REL_ARM64_SECREL_LOW12A:
+    case COFF::IMAGE_REL_ARM64_SECREL_HIGH12A:
+    case COFF::IMAGE_REL_ARM64_SECREL_LOW12L:
+    case COFF::IMAGE_REL_ARM64_TOKEN:
+    case COFF::IMAGE_REL_ARM64_BRANCH19:
+    case COFF::IMAGE_REL_ARM64_BRANCH14:
+    case COFF::IMAGE_REL_ARM64_REL32:
+      return 4;
+    case COFF::IMAGE_REL_ARM64_ADDR64:
+      return 8;
+    }
+    break;
+  default:
+    break;
+  }
+  return std::nullopt;
+}
 
 Expected<AddendRanges> COFFFormatHandler::getSectionAddendRanges(
     ArrayRef<MCCASRelocation> Relocs) const {
@@ -228,6 +293,6 @@ Error COFFFormatHandler::onSectionRelocations(
 }
 
 std::unique_ptr<MCCASFormatHandler>
-mccasformats::v1::createCOFFFormatHandler() {
-  return std::make_unique<COFFFormatHandler>();
+mccasformats::v1::createCOFFFormatHandler(Triple::ArchType Arch) {
+  return std::make_unique<COFFFormatHandler>(Arch);
 }
