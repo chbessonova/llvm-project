@@ -50,8 +50,69 @@
 //
 // TIMESTAMP: error: the CAS backend does not support incremental-linker-compatible COFF objects, which contain a timestamp
 // TIMESTAMP-NOT: error:
+//
+// The assembler reports these errors before object emission.
+//
+// RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj \
+// RUN:   --defsym ERR=1 %s -o %t/err.obj > %t/x64-asm.err 2>&1
+// RUN: FileCheck %s --check-prefix=ASMERR --implicit-check-not=error: \
+// RUN:   < %t/x64-asm.err
+// RUN: not test -e %t/err.obj
+// RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
+// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
+// RUN:   --mccas-emit-casid-file \
+// RUN:   --defsym ERR=1 %s -o %t/err.obj > %t/cas-asm.err 2>&1
+// RUN: cmp %t/x64-asm.err %t/cas-asm.err
+// RUN: not test -e %t/err.obj
+// RUN: not test -e %t/err.obj.casid
+// RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
+// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-native \
+// RUN:   --mccas-emit-casid-file \
+// RUN:   --defsym ERR=1 %s -o %t/err.obj > %t/cas-asm.err 2>&1
+// RUN: cmp %t/x64-asm.err %t/cas-asm.err
+// RUN: not test -e %t/err.obj
+// RUN: not test -e %t/err.obj.casid
+// RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
+// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-casid \
+// RUN:   --defsym ERR=1 %s -o %t/err.obj > %t/cas-asm.err 2>&1
+// RUN: cmp %t/x64-asm.err %t/cas-asm.err
+// RUN: not test -e %t/err.obj
+//
+// RUN: not llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj \
+// RUN:   --defsym ERR=1 %s -o %t/err.obj > %t/a64-asm.err 2>&1
+// RUN: FileCheck %s --check-prefix=ASMERR --implicit-check-not=error: \
+// RUN:   < %t/a64-asm.err
+// RUN: not test -e %t/err.obj
+// RUN: not llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
+// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
+// RUN:   --mccas-emit-casid-file \
+// RUN:   --defsym ERR=1 %s -o %t/err.obj > %t/cas-asm.err 2>&1
+// RUN: cmp %t/a64-asm.err %t/cas-asm.err
+// RUN: not test -e %t/err.obj
+// RUN: not test -e %t/err.obj.casid
+// RUN: not llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
+// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-native \
+// RUN:   --mccas-emit-casid-file \
+// RUN:   --defsym ERR=1 %s -o %t/err.obj > %t/cas-asm.err 2>&1
+// RUN: cmp %t/a64-asm.err %t/cas-asm.err
+// RUN: not test -e %t/err.obj
+// RUN: not test -e %t/err.obj.casid
+// RUN: not llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
+// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-casid \
+// RUN:   --defsym ERR=1 %s -o %t/err.obj > %t/cas-asm.err 2>&1
+// RUN: cmp %t/a64-asm.err %t/cas-asm.err
+// RUN: not test -e %t/err.obj
+//
+// ASMERR: error: Cannot represent this expression
+// ASMERR: error: assembler label '.Lundef' can not be undefined
 
 	.text
 	.globl	f
 f:
 	nop
+
+	.ifdef	ERR
+	.data
+	.short	f - .
+	.long	.Lundef
+	.endif
