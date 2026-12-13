@@ -5698,10 +5698,23 @@ bool CompilerInvocation::CreateFromArgsImpl(
       Diags.Report(diag::err_fe_incompatible_option_with_write_xattr)
           << "-fcasid-output";
   }
-  // The backend checks target support after parsing -mllvm options.
-  if (Res.getCodeGenOpts().UseCASBackend && !T.isOSBinFormatMachO() &&
-      !T.isOSBinFormatCOFF())
-    Diags.Report(diag::err_fe_mccas_incompatible_target) << T.str();
+  const CodeGenOptions &CGOpts = Res.getCodeGenOpts();
+  if (CGOpts.UseCASBackend) {
+    // The backend checks target support after parsing -mllvm options.
+    if (!T.isOSBinFormatMachO() && !T.isOSBinFormatCOFF()) {
+      Diags.Report(diag::err_fe_mccas_incompatible_target) << T.str();
+    } else if (Res.getFrontendOpts().ProgramAction == frontend::EmitObj) {
+      // The driver supplies the incremental linker option for object output.
+      if (T.isOSBinFormatCOFF() && CGOpts.IncrementalLinkerCompatible)
+        Diags.Report(diag::err_fe_mccas_incremental_linker_compatible);
+
+      // The driver can pass both split DWARF options for a separate .dwo.
+      if (!CGOpts.SplitDwarfOutput.empty())
+        Diags.Report(diag::err_fe_mccas_split_dwarf) << "-split-dwarf-output";
+      else if (!CGOpts.SplitDwarfFile.empty())
+        Diags.Report(diag::err_fe_mccas_split_dwarf) << "-split-dwarf-file";
+    }
+  }
   // END CAS
 
   // FIXME: Override value name discarding when asan or msan is used because the

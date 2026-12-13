@@ -169,6 +169,12 @@ def err_fe_incompatible_option_with_remote_cache : Error<
   "'%0' is incompatible with remote caching backend">;
 def err_fe_mccas_incompatible_target : Error<
   "-fcas-backend is incompatible with target '%0'; requires Mach-O or COFF object format">;
+def err_fe_mccas_incremental_linker_compatible : Error<
+  "-fcas-backend is incompatible with '-mincremental-linker-compatible', which "
+  "puts a timestamp in COFF objects; use '-mno-incremental-linker-compatible' "
+  "('/Brepro' with clang-cl)">;
+def err_fe_mccas_split_dwarf : Error<
+  "-fcas-backend is incompatible with split DWARF ('%0')">;
 def err_fe_incompatible_option_with_write_xattr : Error<
   "'%0' is incompatible with '-fwrite-output-hash-xattr'">;
 def err_fe_unable_to_load_include_tree : Error<
