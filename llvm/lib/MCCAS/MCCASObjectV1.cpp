@@ -340,6 +340,9 @@ Expected<PaddingRef> PaddingRef::get(Expected<MCObjectProxy> Ref) {
 
 MCCASFormatHandler::~MCCASFormatHandler() = default;
 
+MCCASFormatHandler::SectionAddendPartitioner::~SectionAddendPartitioner() =
+    default;
+
 std::unique_ptr<MCCASFormatHandler>
 MCCASFormatHandler::create(const Triple &Target) {
   if (Target.isOSBinFormatMachO())
@@ -996,7 +999,6 @@ Expected<uint64_t> SectionRef::materialize(MCCASReader &Reader,
 
   Reader.OS << SectionContents;
   // Reset the state for section materialization.
-  Reader.AddendBufferIndex = 0;
   Reader.Addends.clear();
 
   return Size;
@@ -3075,6 +3077,8 @@ static void partitionFragment(MCAssembler &Asm, SmallVector<char, 0> &Addends,
 }
 
 Error MCCASBuilder::buildFragments() {
+  using AddendPartitioning = MCCASFormatHandler::SectionAddendPartitioning;
+
   startGroup();
   bool RelocationsInAtoms = getRelocLocation(*Format) == RelEncodeLoc::Atom;
 
@@ -3194,18 +3198,27 @@ Error MCCASBuilder::buildFragments() {
     auto HasKnownSize = [&](const MCCASRelocation &R) {
       return Format->getRelocationSize(R).has_value();
     };
-    bool PartitionAddends =
+    bool CanExtractAddends =
         ObjectWriter.getAddressSize() != 4 &&
+        (!SectionRelocs.empty() || !RelMap.empty()) &&
         all_of(SectionRelocs, HasKnownSize) &&
         all_of(RelMap, [&](const auto &FragmentRelocs) {
           return all_of(FragmentRelocs.second, HasKnownSize);
         });
 
+    auto Partitioning = AddendPartitioning::keepInline();
+    if (CanExtractAddends) {
+      auto Selection =
+          Format->getSectionAddendPartitioning(Sec.getName(), SectionRelocs);
+      if (!Selection)
+        return Selection.takeError();
+      Partitioning = std::move(*Selection);
+    }
+
     // Start subsection for first Atom.
     startAtom(Format->getAtom(*Sec.curFragList()->Head));
 
     SmallVector<char, 0> Addends;
-    ArrayRef<MCCASRelocation> RelocationBuffer;
     MCDataFragmentMerger Merger(*this, &Sec);
     uint64_t RelocationBufferIndex = 0;
     // This is here for debugging purposes only, it is useful to know what the
@@ -3214,51 +3227,72 @@ Error MCCASBuilder::buildFragments() {
     // which might have a bug.
     uint64_t TotalFragmentWithoutAddendsSize = 0;
     (void)TotalFragmentWithoutAddendsSize;
-    for (const MCFragment &F : Sec) {
-      auto Relocs = RelMap.find(&F);
-      if (RelocationsInAtoms) {
-        if (Relocs != RelMap.end()) {
-          AtomRelocs.append(Relocs->second.begin(), Relocs->second.end());
-          // Reset RelocationBufferIndex if Relocations exist per Fragment. This
-          // is done because if the relocations are stored in the RelMap, and
-          // not with the SectionContents, we need to reset the
-          // RelocationBufferIndex to start at the beginning of the Fragments
-          // relocation buffer.
+    auto EncodeFragments = [&](auto EncodeFragment) -> Error {
+      for (const MCFragment &F : Sec) {
+        auto Relocs = RelMap.find(&F);
+        if (RelocationsInAtoms && Relocs != RelMap.end()) {
+          append_range(AtomRelocs, Relocs->second);
+          // Atom relocations have a separate cursor for each fragment.
           RelocationBufferIndex = 0;
         }
+
+        auto Size = Asm.computeFragmentSize(F);
+        // Don't need to encode the fragment if it doesn't contribute anything.
+        if (!Size)
+          continue;
+
+        SmallVector<char, 0> FinalFragmentContents;
+        ArrayRef<MCCASRelocation> RelocationBuffer =
+            Relocs == RelMap.end() ? ArrayRef<MCCASRelocation>(SectionRelocs)
+                                   : ArrayRef<MCCASRelocation>(Relocs->second);
+        if (auto E = EncodeFragment(F, RelocationBuffer, FinalFragmentContents))
+          return E;
+        TotalFragmentWithoutAddendsSize += FinalFragmentContents.size();
+        LLVM_DEBUG(dbgs() << "Size of all fragment data without addends: "
+                          << TotalFragmentWithoutAddendsSize << "\n");
+
+        if (auto E = Merger.tryMerge(F, Size, FinalFragmentContents))
+          return E;
       }
+      return Error::success();
+    };
 
-      // Relocations are in the RelMap or in the SectionRelocs. If they are in
-      // the RelMap, they are accessible per fragment. Choose the correct buffer
-      // where they are stored. Initialize RelocationBuffer to an empty
-      // ArrayRef, if no Relocations are present.
-      if (Relocs != RelMap.end())
-        RelocationBuffer = Relocs->second;
-      else if (SectionRelocs.empty())
-        RelocationBuffer = ArrayRef<MCCASRelocation>();
-      else
-        RelocationBuffer = SectionRelocs;
-
-      auto Size = Asm.computeFragmentSize(F);
-      // Don't need to encode the fragment if it doesn't contribute anything.
-      if (!Size)
-        continue;
-
-      SmallVector<char, 0> FinalFragmentContents;
-      // An empty relocation list keeps the addends in the fragment data.
-      if (!PartitionAddends) {
-        RelocationBuffer = ArrayRef<MCCASRelocation>();
-        RelocationBufferIndex = 0;
+    auto EncodeSection = [&]() -> Error {
+      using Kind = AddendPartitioning::Kind;
+      switch (Partitioning.getKind()) {
+      case Kind::Inline:
+        return EncodeFragments([](const MCFragment &F, ArrayRef<MCCASRelocation>,
+                                  SmallVector<char, 0> &Contents) {
+          getFragmentContents(F, Contents);
+          return Error::success();
+        });
+      case Kind::RelocationOrder:
+        return EncodeFragments([&](const MCFragment &F,
+                                   ArrayRef<MCCASRelocation> Relocs,
+                                   SmallVector<char, 0> &Contents) {
+          partitionFragment(Asm, Addends, Contents, Relocs, F,
+                            RelocationBufferIndex, *Format);
+          return Error::success();
+        });
+      case Kind::FormatPartitioner: {
+        auto &Partitioner = Partitioning.getPartitioner();
+        auto ExtractAddends = [&](const MCFragment &F, ArrayRef<MCCASRelocation>,
+                                  SmallVector<char, 0> &Contents) {
+          SmallVector<char, 0> OriginalContents;
+          getFragmentContents(F, OriginalContents);
+          return Partitioner.extractFragmentAddends(
+              Asm.getFragmentOffset(F), OriginalContents, Contents, Addends);
+        };
+        if (auto E = EncodeFragments(ExtractAddends))
+          return E;
+        return Partitioner.checkAllAddendsExtracted();
       }
-      partitionFragment(Asm, Addends, FinalFragmentContents, RelocationBuffer,
-                        F, RelocationBufferIndex, *Format);
-      TotalFragmentWithoutAddendsSize += FinalFragmentContents.size();
-      LLVM_DEBUG(dbgs() << "Size of all fragment data without addends: "
-                        << TotalFragmentWithoutAddendsSize << "\n");
+      }
+      llvm_unreachable("unknown section addend partitioning");
+    };
+    if (auto E = EncodeSection())
+      return E;
 
-      if (auto E = Merger.tryMerge(F, Size, FinalFragmentContents))
-        return E;
-    }
     if (auto E = Merger.flush())
       return E;
 
@@ -3629,58 +3663,18 @@ Expected<uint64_t> MCCASReader::materializeSection(cas::ObjectRef ID,
                            "unsupported CAS node for atom");
 }
 
-/// This helper function reconstructs the current Section as it was before the
-/// CAS was created. In the CAS, each section is split into multiple
-/// *FragmentRef or MergedFragmentRef blocks, and an AddendsRef block that
-/// contains the relocation addends for that section. The \p SectionBuffer is an
-/// out parameter that will contain the contents of the entire section after it
-/// is properly reconstructed. The \p FragmentBuffer contains the contents of
-/// all the Fragments for that section.
 Expected<uint64_t>
 MCCASReader::reconstructSection(SmallVectorImpl<char> &SectionBuffer,
                                 ArrayRef<char> FragmentBuffer) {
-  /// FragmentIndex: It denotes the index into the \p FragmentBuffer that is
-  /// used to copy the Fragment contents into the \p SectionBuffer.
-  uint64_t FragmentIndex = 0;
-  /// PrevOffset: A relocation can sometimes be divided into multiple parts, all
-  /// of them share the same offset, but describe only one Addend, if we already
-  /// copied the addend out of the Addends at a particular offset, we should
-  /// skip all relocations that matches the same offset.
-  int64_t PrevOffset = -1;
-  // A section without separate addends can be copied from its fragments.
-  if (!Addends.empty()) {
-    for (auto Reloc : Relocations.back()) {
-      // Relocations were decoded, so the format is supported.
-      auto RelocationOffsetInSection = Format->getRelocationOffset(Reloc);
-      if (PrevOffset == RelocationOffsetInSection)
-        continue;
-      std::optional<unsigned> RelocationSize = Format->getRelocationSize(Reloc);
-      if (!RelocationSize)
-        return createStringError(inconvertibleErrorCode(),
-                                 "a section with addends has a relocation "
-                                 "of unknown size");
-      /// NumOfBytesToReloc: This denotes the number of bytes needed to be
-      /// copied into the \p SectionBuffer before we copy the next addend.
-      auto NumOfBytesToReloc = RelocationOffsetInSection - SectionBuffer.size();
-      // Copy the contents of the fragment till the next relocation.
-      SectionBuffer.append(FragmentBuffer.begin() + FragmentIndex,
-                           FragmentBuffer.begin() + FragmentIndex +
-                               NumOfBytesToReloc);
-      FragmentIndex += NumOfBytesToReloc;
-      // Copy the relocation addend.
-      SectionBuffer.append(Addends.begin() + AddendBufferIndex,
-                           Addends.begin() + AddendBufferIndex +
-                               *RelocationSize);
-      AddendBufferIndex += *RelocationSize;
-      PrevOffset = RelocationOffsetInSection;
-    }
+  if (Addends.empty()) {
+    append_range(SectionBuffer, FragmentBuffer);
+    return 0;
   }
-  // Copy any remaining bytes of the fragment into the SectionBuffer.
-  SectionBuffer.append(FragmentBuffer.begin() + FragmentIndex,
-                       FragmentBuffer.end());
-  assert(AddendBufferIndex == Addends.size() &&
-         "All addends for section not copied into final section buffer");
-  return AddendBufferIndex;
+
+  if (auto E = Format->restoreSectionAddends(Relocations.back(), FragmentBuffer,
+                                            Addends, SectionBuffer))
+    return E;
+  return Addends.size();
 }
 
 Expected<uint64_t> MCCASReader::materializeAtom(cas::ObjectRef ID,

@@ -12,12 +12,40 @@
 //===----------------------------------------------------------------------===//
 
 #include "MCCASFormatHandlers.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/EndianStream.h"
+#include <algorithm>
+#include <tuple>
 
 using namespace llvm;
 using namespace llvm::mccasformats::v1;
 
 namespace {
+struct AddendRange {
+  uint64_t Offset;
+  uint64_t Size;
+};
+using AddendRanges = SmallVector<AddendRange, 0>;
+
+class COFFSectionAddendPartitioner final
+    : public MCCASFormatHandler::SectionAddendPartitioner {
+public:
+  COFFSectionAddendPartitioner(StringRef SectionName, AddendRanges Ranges)
+      : SectionName(SectionName), Ranges(std::move(Ranges)) {}
+
+  Error extractFragmentAddends(uint64_t Offset, ArrayRef<char> Bytes,
+                               SmallVectorImpl<char> &Remaining,
+                               SmallVectorImpl<char> &Addends) override;
+  Error checkAllAddendsExtracted() const override;
+
+private:
+  Error rangeOutsideFragment(uint64_t Offset) const;
+
+  StringRef SectionName;
+  AddendRanges Ranges;
+  size_t NextRange = 0;
+};
+
 /// The relocation words are VirtualAddress, SymbolTableIndex and Type of
 /// COFF::relocation.
 class COFFFormatHandler final : public MCCASFormatHandler {
@@ -41,12 +69,120 @@ public:
     return Location == RelEncodeLoc::Section;
   }
 
+  Expected<SectionAddendPartitioning> getSectionAddendPartitioning(
+      StringRef SectionName, ArrayRef<MCCASRelocation> Relocs) const override;
+
+  Error restoreSectionAddends(ArrayRef<MCCASRelocation> Relocs,
+                              ArrayRef<char> Fragments, ArrayRef<char> Addends,
+                              SmallVectorImpl<char> &Section) const override;
+
   Error materialize(const MCAssemblerRef &Asm,
                     MCCASReader &Reader) const override;
   Error onSectionRelocations(raw_ostream &OS,
                              SectionRelocationLists Lists) const override;
+
+private:
+  Expected<AddendRanges>
+  getSectionAddendRanges(ArrayRef<MCCASRelocation> Relocs) const;
 };
 } // namespace
+
+Expected<AddendRanges> COFFFormatHandler::getSectionAddendRanges(
+    ArrayRef<MCCASRelocation> Relocs) const {
+  AddendRanges Ranges;
+  for (const MCCASRelocation &R : Relocs) {
+    std::optional<unsigned> Size = getRelocationSize(R);
+    if (!Size)
+      return createStringError(inconvertibleErrorCode(),
+                               "a section with addends has a relocation of "
+                               "unknown size");
+    if (*Size)
+      Ranges.push_back({getRelocationOffset(R), *Size});
+  }
+  llvm::sort(Ranges, [](const AddendRange &A, const AddendRange &B) {
+    return std::tie(A.Offset, A.Size) < std::tie(B.Offset, B.Size);
+  });
+  AddendRanges Merged;
+  for (const AddendRange &R : Ranges) {
+    if (!Merged.empty() &&
+        R.Offset < Merged.back().Offset + Merged.back().Size) {
+      uint64_t End = std::max(Merged.back().Offset + Merged.back().Size,
+                              R.Offset + R.Size);
+      Merged.back().Size = End - Merged.back().Offset;
+      continue;
+    }
+    Merged.push_back(R);
+  }
+  return Merged;
+}
+
+Error COFFSectionAddendPartitioner::rangeOutsideFragment(uint64_t Offset) const {
+  return createStringError(inconvertibleErrorCode(),
+                           "the relocation addend at offset " + Twine(Offset) +
+                               " of section " + SectionName +
+                               " is not inside the data of a fragment");
+}
+
+Error COFFSectionAddendPartitioner::extractFragmentAddends(
+    uint64_t Offset, ArrayRef<char> Bytes, SmallVectorImpl<char> &Remaining,
+    SmallVectorImpl<char> &Addends) {
+  uint64_t End = Offset + Bytes.size();
+  size_t Cursor = 0;
+  for (; NextRange < Ranges.size() && Ranges[NextRange].Offset < End;
+       ++NextRange) {
+    const AddendRange &R = Ranges[NextRange];
+    if (R.Offset < Offset || R.Offset + R.Size > End)
+      return rangeOutsideFragment(R.Offset);
+    size_t Start = R.Offset - Offset;
+    append_range(Remaining, Bytes.slice(Cursor, Start - Cursor));
+    append_range(Addends, Bytes.slice(Start, R.Size));
+    Cursor = Start + R.Size;
+  }
+  append_range(Remaining, Bytes.drop_front(Cursor));
+  return Error::success();
+}
+
+Error COFFSectionAddendPartitioner::checkAllAddendsExtracted() const {
+  if (NextRange != Ranges.size())
+    return rangeOutsideFragment(Ranges[NextRange].Offset);
+  return Error::success();
+}
+
+Expected<MCCASFormatHandler::SectionAddendPartitioning>
+COFFFormatHandler::getSectionAddendPartitioning(
+    StringRef SectionName, ArrayRef<MCCASRelocation> Relocs) const {
+  auto Ranges = getSectionAddendRanges(Relocs);
+  if (!Ranges)
+    return Ranges.takeError();
+  return SectionAddendPartitioning::withPartitioner(
+      std::make_unique<COFFSectionAddendPartitioner>(SectionName,
+                                                   std::move(*Ranges)));
+}
+
+Error COFFFormatHandler::restoreSectionAddends(
+    ArrayRef<MCCASRelocation> Relocs, ArrayRef<char> Fragments,
+    ArrayRef<char> Addends, SmallVectorImpl<char> &Section) const {
+  auto Ranges = getSectionAddendRanges(Relocs);
+  if (!Ranges)
+    return Ranges.takeError();
+
+  for (const AddendRange &R : *Ranges) {
+    uint64_t Gap = R.Offset - Section.size();
+    if (R.Offset < Section.size() || Gap > Fragments.size() ||
+        R.Size > Addends.size())
+      return createStringError(inconvertibleErrorCode(),
+                               "the relocation addends don't fit the "
+                               "section data");
+    append_range(Section, Fragments.take_front(Gap));
+    append_range(Section, Addends.take_front(R.Size));
+    Fragments = Fragments.drop_front(Gap);
+    Addends = Addends.drop_front(R.Size);
+  }
+  append_range(Section, Fragments);
+  assert(Addends.empty() &&
+         "All addends for section not copied into final section buffer");
+  return Error::success();
+}
 
 Error COFFFormatHandler::materialize(const MCAssemblerRef &Asm,
                                      MCCASReader &Reader) const {

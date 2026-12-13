@@ -532,6 +532,51 @@ public:
     return Location != RelEncodeLoc::Unspecified;
   }
 
+  class SectionAddendPartitioner {
+  public:
+    virtual ~SectionAddendPartitioner();
+    virtual Error extractFragmentAddends(
+        uint64_t Offset, ArrayRef<char> Bytes,
+        SmallVectorImpl<char> &Remaining, SmallVectorImpl<char> &Addends) = 0;
+    virtual Error checkAllAddendsExtracted() const = 0;
+  };
+
+  class SectionAddendPartitioning {
+  public:
+    enum class Kind { Inline, RelocationOrder, FormatPartitioner };
+
+    static SectionAddendPartitioning keepInline() {
+      return {Kind::Inline, nullptr};
+    }
+    static SectionAddendPartitioning inRelocationOrder() {
+      return {Kind::RelocationOrder, nullptr};
+    }
+    static SectionAddendPartitioning
+    withPartitioner(std::unique_ptr<SectionAddendPartitioner> P) {
+      return {Kind::FormatPartitioner, std::move(P)};
+    }
+
+    Kind getKind() const { return Strategy; }
+    SectionAddendPartitioner &getPartitioner() const { return *Partitioner; }
+
+  private:
+    SectionAddendPartitioning(Kind Strategy,
+                              std::unique_ptr<SectionAddendPartitioner> P)
+        : Strategy(Strategy), Partitioner(std::move(P)) {}
+
+    Kind Strategy;
+    std::unique_ptr<SectionAddendPartitioner> Partitioner;
+  };
+
+  /// Select how to pack the addends of a section with known relocation widths.
+  virtual Expected<SectionAddendPartitioning> getSectionAddendPartitioning(
+      StringRef SectionName, ArrayRef<MCCASRelocation> SectionRelocs) const = 0;
+
+  /// Reassemble a section that has a separate addend buffer.
+  virtual Error restoreSectionAddends(
+      ArrayRef<MCCASRelocation> Relocs, ArrayRef<char> Fragments,
+      ArrayRef<char> Addends, SmallVectorImpl<char> &Section) const = 0;
+
   /// The atom \p F belongs to; MCCAS stores each atom in its own node. Null if
   /// the format has no atoms: each section is then one atom.
   virtual const MCSymbol *getAtom(const MCFragment &F) const { return nullptr; }
@@ -729,9 +774,6 @@ public:
 
   std::vector<std::vector<MCCASRelocation>> Relocations;
   SmallVector<char, 0> Addends;
-  /// AddendBufferIndex: It denotes the index into the Addends that is used to
-  /// copy the Fragment contents into the section buffer.
-  uint64_t AddendBufferIndex = 0;
 
   LLVM_ABI MCCASReader(raw_ostream &OS, const Triple &Target,
                        const MCSchema &Schema);

@@ -44,6 +44,15 @@ public:
     return F.getAtom();
   }
 
+  Expected<SectionAddendPartitioning> getSectionAddendPartitioning(
+      StringRef, ArrayRef<MCCASRelocation>) const override {
+    return SectionAddendPartitioning::inRelocationOrder();
+  }
+
+  Error restoreSectionAddends(ArrayRef<MCCASRelocation> Relocs,
+                              ArrayRef<char> Fragments, ArrayRef<char> Addends,
+                              SmallVectorImpl<char> &Section) const override;
+
   Error materialize(const MCAssemblerRef &Asm,
                     MCCASReader &Reader) const override;
 
@@ -51,6 +60,34 @@ private:
   bool IsLittleEndian;
 };
 } // namespace
+
+Error MachOFormatHandler::restoreSectionAddends(
+    ArrayRef<MCCASRelocation> Relocs, ArrayRef<char> Fragments,
+    ArrayRef<char> Addends, SmallVectorImpl<char> &Section) const {
+  int64_t PrevOffset = -1;
+  for (const MCCASRelocation &Reloc : Relocs) {
+    uint32_t Offset = getRelocationOffset(Reloc);
+    // Paired records at the same offset share the bytes they patch.
+    if (PrevOffset == Offset)
+      continue;
+    auto Size = getRelocationSize(Reloc);
+    if (!Size)
+      return createStringError(inconvertibleErrorCode(),
+                               "a section with addends has a relocation "
+                               "of unknown size");
+
+    uint64_t Gap = Offset - Section.size();
+    append_range(Section, Fragments.take_front(Gap));
+    append_range(Section, Addends.take_front(*Size));
+    Fragments = Fragments.drop_front(Gap);
+    Addends = Addends.drop_front(*Size);
+    PrevOffset = Offset;
+  }
+  append_range(Section, Fragments);
+  assert(Addends.empty() &&
+         "All addends for section not copied into final section buffer");
+  return Error::success();
+}
 
 Error MachOFormatHandler::materialize(const MCAssemblerRef &Asm,
                                       MCCASReader &Reader) const {
