@@ -76,6 +76,7 @@ Error MachOFormatHandler::restoreSectionAddends(
                                "a section with addends has a relocation "
                                "of unknown size");
 
+    assert(Offset >= Section.size() && "relocations are out of order");
     uint64_t Gap = Offset - Section.size();
     append_range(Section, Fragments.take_front(Gap));
     append_range(Section, Addends.take_front(*Size));

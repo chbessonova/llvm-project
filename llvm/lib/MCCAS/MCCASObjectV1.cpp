@@ -3048,6 +3048,9 @@ static void partitionFragment(MCAssembler &Asm, SmallVector<char, 0> &Addends,
       continue;
     uint64_t FragmentOffset = Asm.getFragmentOffset(Fragment);
     if (RelocOffset < FragmentOffset + FragmentContents.size()) {
+      // The bytes before the copy cursor have already been handled.
+      assert(RelocOffset >= FragmentOffset + FragmentIndex &&
+             "relocations are out of order");
       /// RelocOffsetInFragment: This is used to denote the offset of the
       /// relocation in the current Fragment. Relocation offsets are always from
       /// the start of the section, we need to normalize this value to start at
