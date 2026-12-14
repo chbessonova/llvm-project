@@ -168,7 +168,8 @@ def err_feature_availability_flag_invalid_value : Error<
 def err_fe_incompatible_option_with_remote_cache : Error<
   "'%0' is incompatible with remote caching backend">;
 def err_fe_mccas_incompatible_target : Error<
-  "-fcas-backend is incompatible with target '%0'; requires Mach-O or COFF object format">;
+  "-fcas-backend is incompatible with target '%0'; requires Mach-O or COFF for "
+  "x86-64 or AArch64 (excluding ARM64EC)">;
 def err_fe_mccas_incremental_linker_compatible : Error<
   "-fcas-backend is incompatible with '-mincremental-linker-compatible', which "
   "puts a timestamp in COFF objects; use '-mno-incremental-linker-compatible' "

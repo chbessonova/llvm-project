@@ -56,23 +56,31 @@
 // RUN:   -o %t/drv.obj
 // RUN: cmp %t/drv.native.obj %t/drv.obj
 //
-// Explicit CAS requests still honor the opt-out and architecture gate.
+// Check the backend opt-out and the frontend target check.
 //
 // RUN: not %clang_cc1 -triple x86_64-pc-windows-msvc -emit-obj \
 // RUN:   -mno-incremental-linker-compatible -fcas-backend -fcas-path %t/cas \
 // RUN:   -mllvm -mccas-experimental-coff=false %s -o %t/x.obj 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=DISABLED
+// RUN:   | FileCheck %s --check-prefix=DISABLED --implicit-check-not=error:
 // RUN: not test -e %t/x.obj
-// RUN: not %clang_cc1 -triple i686-pc-windows-msvc -emit-obj \
-// RUN:   -mno-incremental-linker-compatible -fcas-backend -fcas-path %t/cas \
+//
+// RUN: not %clang_cc1 -triple i686-pc-windows-msvc -emit-obj -fcas-backend \
+// RUN:   -mno-incremental-linker-compatible -fcas-path %t/cas \
 // RUN:   %s -o %t/x86.obj 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=UNSUPPORTED-ARCH
+// RUN:   | FileCheck %s --check-prefix=TARGET --implicit-check-not=error: \
+// RUN:   -DTRIPLE=i686-pc-windows-msvc
 // RUN: not test -e %t/x86.obj
+// RUN: not %clang_cc1 -triple arm64ec-pc-windows-msvc -emit-obj -fcas-backend \
+// RUN:   -mno-incremental-linker-compatible -fcas-path %t/cas \
+// RUN:   %s -o %t/arm64ec.obj 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=TARGET --implicit-check-not=error: \
+// RUN:   -DTRIPLE=arm64ec-pc-windows-msvc
+// RUN: not test -e %t/arm64ec.obj
 //
 // DISABLED: error: MCCAS does not support the object format of
 // DISABLED-SAME: x86_64-pc-windows-msvc
-// UNSUPPORTED-ARCH: error: MCCAS does not support the object format of
-// UNSUPPORTED-ARCH-SAME: i686-pc-windows-msvc
+// TARGET: error: -fcas-backend is incompatible with target '[[TRIPLE]]';
+// TARGET-SAME: requires Mach-O or COFF for x86-64 or AArch64 (excluding ARM64EC)
 
 int g = 1;
 int *p = &g;

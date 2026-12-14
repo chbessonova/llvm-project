@@ -61,6 +61,7 @@
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/Linker/Linker.h"
 #include "llvm/MC/MCTargetOptions.h"
+#include "llvm/MCCAS/MCCASObjectV1.h"
 #include "llvm/Option/Arg.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/Option/OptSpecifier.h"
@@ -5700,8 +5701,8 @@ bool CompilerInvocation::CreateFromArgsImpl(
   }
   const CodeGenOptions &CGOpts = Res.getCodeGenOpts();
   if (CGOpts.UseCASBackend) {
-    // The backend checks target support after parsing -mllvm options.
-    if (!T.isOSBinFormatMachO() && !T.isOSBinFormatCOFF()) {
+    // MCCAS checks again after LLVM parses the -mllvm options.
+    if (!llvm::mccasformats::v1::isSupportedTarget(T)) {
       Diags.Report(diag::err_fe_mccas_incompatible_target) << T.str();
     } else if (Res.getFrontendOpts().ProgramAction == frontend::EmitObj) {
       // The driver supplies the incremental linker option for object output.

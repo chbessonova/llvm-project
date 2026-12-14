@@ -68,7 +68,10 @@
 // Forcing mccas gives an error on ELF. For COFF, see mccas-coff.c.
 // RUN: env LLVM_CACHE_CAS_PATH=%t/cas \
 // RUN: not %clang -target x86_64-unknown-linux-gnu -Xclang -fcas-backend -c %s -o %t.o 2>&1 | FileCheck %s -check-prefix=MCCAS_NOT_ALLOWED
-// MCCAS_NOT_ALLOWED: error: -fcas-backend is incompatible with target 'x86_64-unknown-linux-gnu'; requires Mach-O or COFF object format
+// MCCAS_NOT_ALLOWED: error: -fcas-backend is incompatible with target
+// MCCAS_NOT_ALLOWED-SAME: 'x86_64-unknown-linux-gnu';
+// MCCAS_NOT_ALLOWED-SAME: requires Mach-O or COFF for x86-64 or AArch64
+// MCCAS_NOT_ALLOWED-SAME: (excluding ARM64EC)
 
 // RUN: env LLVM_CACHE_CAS_PATH=%t/cas CLANG_CACHE_DISABLE_MCCAS=1 \
 // RUN: %clang-cache %clang -target x86_64-apple-darwin10 -c %s -o %t.o -### 2>&1 | FileCheck %s -check-prefix=DISABLE-MCCAS -DPREFIX=%t
