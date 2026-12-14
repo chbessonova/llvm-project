@@ -58,12 +58,54 @@
 // ENABLE-MCCAS-VERIFY: "-mllvm"
 // ENABLE-MCCAS-VERIFY: "-cas-friendly-debug-info"
 
-// The cache launcher enables MCCAS by default only for Mach-O.
-// RUN: env LLVM_CACHE_CAS_PATH=%t/cas \
-// RUN: %clang-cache %clang -target x86_64-unknown-linux-gnu -c %s -o %t.o -### 2>&1 | FileCheck %s -check-prefix=DISABLE-MCCAS -DPREFIX=%t
+// The launcher enables MCCAS for supported COFF targets.
+// RUN: env LLVM_CACHE_CAS_PATH=%t/cas %clang-cache %clang \
+// RUN:   -target x86_64-unknown-windows-msvc -c %s -o %t.o -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=ENABLE-MCCAS -DPREFIX=%t
+// RUN: env LLVM_CACHE_CAS_PATH=%t/cas %clang-cache %clang \
+// RUN:   -target aarch64-w64-windows-gnu -c %s -o %t.o -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=ENABLE-MCCAS -DPREFIX=%t
+// RUN: env LLVM_CACHE_CAS_PATH=%t/cas CLANG_CACHE_DISABLE_MCCAS=1 \
+// RUN:   %clang-cache %clang -target x86_64-unknown-windows-msvc \
+// RUN:   -c %s -o %t.o -### 2>&1 | FileCheck %s --check-prefix=DISABLE-MCCAS
 
-// RUN: env LLVM_CACHE_CAS_PATH=%t/cas \
-// RUN: %clang-cache %clang -target x86_64-unknown-windows-msvc -c %s -o %t.o -### 2>&1 | FileCheck %s -check-prefix=DISABLE-MCCAS -DPREFIX=%t
+// An explicit COFF opt-out still uses the compile-job cache.
+// RUN: env LLVM_CACHE_CAS_PATH=%t/cas %clang-cache %clang \
+// RUN:   -target x86_64-unknown-windows-msvc -mllvm -mccas-experimental-coff=false \
+// RUN:   -c %s -o %t.o -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefixes=CACHE-ONLY,DISABLE-MCCAS
+// RUN: env LLVM_CACHE_CAS_PATH=%t/cas %clang-cache %clang \
+// RUN:   -target aarch64-w64-windows-gnu -mllvm --mccas-experimental-coff=0 \
+// RUN:   -c %s -o %t.o -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefixes=CACHE-ONLY,DISABLE-MCCAS
+
+// Unsupported targets can still use the compile-job cache.
+// RUN: env LLVM_CACHE_CAS_PATH=%t/cas %clang-cache %clang \
+// RUN:   -target x86_64-unknown-linux-gnu -c %s -o %t.o -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefixes=CACHE-ONLY,DISABLE-MCCAS
+// RUN: env LLVM_CACHE_CAS_PATH=%t/cas %clang-cache %clang \
+// RUN:   -target i686-unknown-windows-msvc -c %s -o %t.o -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefixes=CACHE-ONLY,DISABLE-MCCAS
+// RUN: env LLVM_CACHE_CAS_PATH=%t/cas %clang-cache %clang \
+// RUN:   -target arm64ec-pc-windows-msvc -c %s -o %t.o -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefixes=CACHE-ONLY,DISABLE-MCCAS
+
+// Split DWARF compiles remain cached through the native writer.
+// RUN: env LLVM_CACHE_CAS_PATH=%t/cas %clang-cache %clang \
+// RUN:   -target x86_64-w64-windows-gnu -g -gdwarf-4 -gsplit-dwarf=single \
+// RUN:   -c %s -o %t.o -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefixes=CACHE-SPLIT,DISABLE-MCCAS
+// RUN: env LLVM_CACHE_CAS_PATH=%t/cas %clang-cache %clang \
+// RUN:   -target x86_64-w64-windows-gnu -g -gdwarf-4 -gsplit-dwarf \
+// RUN:   -c %s -o %t.o -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefixes=CACHE-SPLIT,DISABLE-MCCAS
+// RUN: env LLVM_CACHE_CAS_PATH=%t/cas %clang-cache %clang \
+// RUN:   -target x86_64-w64-windows-gnu -g -gdwarf-5 -gsplit-dwarf=single \
+// RUN:   -c %s -o %t.o -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefixes=CACHE-SPLIT,DISABLE-MCCAS
+// CACHE-ONLY: "-cc1depscan"
+// CACHE-SPLIT: "-cc1depscan"
+// CACHE-SPLIT-SAME: "-split-dwarf-file"
 
 // Forcing mccas gives an error on ELF. For COFF, see mccas-coff.c.
 // RUN: env LLVM_CACHE_CAS_PATH=%t/cas \

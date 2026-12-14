@@ -9,6 +9,7 @@ set( LLVM_LINK_COMPONENTS
   InstCombine
   Instrumentation
   MC
+  MCCAS
   MCParser
   ObjCARCOpts
   Option

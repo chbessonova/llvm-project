@@ -14,6 +14,8 @@
 #include "clang/Frontend/CompilerInvocation.h"
 #include "clang/Frontend/TextDiagnosticPrinter.h"
 #include "clang/Frontend/Utils.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/MCCAS/MCCASObjectV1.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Process.h"
@@ -82,8 +84,23 @@ static bool shouldCacheInvocation(ArrayRef<const char *> Args,
   }
 
   llvm::Triple T(CInvok->getTargetOpts().Triple);
-  SupportsMCCAS = T.isOSBinFormatMachO();
   IsCOFF = T.isOSBinFormatCOFF();
+  // Honor the COFF opt-out before LLVM parses the -mllvm options.
+  const auto &LLVMArgs = CInvok->getFrontendOpts().LLVMArgs;
+  bool DisableCOFFMCCAS =
+      IsCOFF && llvm::any_of(LLVMArgs, [](StringRef Arg) {
+        if (!Arg.consume_front("-"))
+          return false;
+        Arg.consume_front("-");
+        return Arg.consume_front("mccas-experimental-coff=") &&
+               (Arg == "false" || Arg == "0");
+      });
+  // Match CompilerInvocation's split DWARF restrictions.
+  const CodeGenOptions &CGOpts = CInvok->getCodeGenOpts();
+  SupportsMCCAS = !DisableCOFFMCCAS &&
+                  llvm::mccasformats::v1::isSupportedTarget(T) &&
+                  CGOpts.SplitDwarfOutput.empty() &&
+                  CGOpts.SplitDwarfFile.empty();
 
   return true;
 }
