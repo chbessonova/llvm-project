@@ -9,9 +9,11 @@
 //
 // RUN: rm -rf %t && split-file %s %t
 //
-// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj --defsym PAD=8 \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj --defsym PAD=8 \
 // RUN:   %t/x64.s -o %t/x64.a.obj
-// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj \
 // RUN:   --defsym PAD=223224 %t/x64.s -o %t/x64.b.obj
 // RUN: llvm-readobj -r %t/x64.a.obj | FileCheck %s --check-prefix=X64
 // RUN: llvm-readobj -r %t/x64.b.obj | FileCheck %s --check-prefix=X64
@@ -27,9 +29,11 @@
 // RUN: llvm-cas-dump --cas=%t/cas --casid-file %t/x64.a.cas.obj.casid \
 // RUN:   %t/x64.b.cas.obj.casid | FileCheck %s
 //
-// RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple aarch64-pc-windows-msvc \
+// RUN:   -filetype=obj \
 // RUN:   --defsym PAD=8 --defsym SPAD=8 %t/a64.s -o %t/a64.a.obj
-// RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple aarch64-pc-windows-msvc \
+// RUN:   -filetype=obj \
 // RUN:   --defsym PAD=223224 --defsym SPAD=2040 %t/a64.s -o %t/a64.b.obj
 // RUN: llvm-readobj -r %t/a64.a.obj | FileCheck %s --check-prefix=A64
 // RUN: llvm-readobj -r %t/a64.b.obj | FileCheck %s --check-prefix=A64

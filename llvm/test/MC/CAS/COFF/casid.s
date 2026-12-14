@@ -4,9 +4,9 @@
 //
 // RUN: rm -rf %t && mkdir -p %t
 // RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
-// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-casid %s -o %t/x64.casid
+// RUN:   -cas=%t/cas --mccas-casid %s -o %t/x64.casid
 // RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
-// RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-casid %s -o %t/a64.casid
+// RUN:   -cas=%t/cas --mccas-casid %s -o %t/a64.casid
 // RUN: llvm-cas-dump --cas=%t/cas --casid-file %t/x64.casid %t/a64.casid \
 // RUN:   | FileCheck %s
 //

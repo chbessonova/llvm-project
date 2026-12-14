@@ -1,25 +1,29 @@
 // REQUIRES: x86-registered-target, aarch64-registered-target
 //
-// Check the COFF flag and architecture gate.
+// Check the COFF opt-out and architecture gate.
 //
 // RUN: rm -rf %t && mkdir -p %t
 // RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
-// RUN:   -cas=%t/cas --mccas-verify %s -o %t/x.obj 2>&1 \
+// RUN:   -mccas-experimental-coff=false -cas=%t/cas --mccas-verify %s \
+// RUN:   -o %t/x.obj 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NOFORMAT -DTRIPLE=x86_64-pc-windows-msvc
 // RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
-// RUN:   -cas=%t/cas --mccas-native %s -o %t/x.obj 2>&1 \
+// RUN:   -mccas-experimental-coff=false -cas=%t/cas --mccas-native %s \
+// RUN:   -o %t/x.obj 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NOFORMAT -DTRIPLE=x86_64-pc-windows-msvc
 // RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
-// RUN:   -cas=%t/cas --mccas-casid %s -o %t/x.obj 2>&1 \
+// RUN:   -mccas-experimental-coff=false -cas=%t/cas --mccas-casid %s \
+// RUN:   -o %t/x.obj 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NOFORMAT -DTRIPLE=x86_64-pc-windows-msvc
 // RUN: not llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
-// RUN:   -cas=%t/cas --mccas-verify %s -o %t/x.obj 2>&1 \
+// RUN:   -mccas-experimental-coff=false -cas=%t/cas --mccas-verify %s \
+// RUN:   -o %t/x.obj 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NOFORMAT -DTRIPLE=aarch64-pc-windows-msvc
 // RUN: not llvm-mc -triple i686-pc-windows-msvc -filetype=obj -cas-backend \
-// RUN:   -mccas-experimental-coff -cas=%t/cas %s -o %t/x.obj 2>&1 \
+// RUN:   -cas=%t/cas %s -o %t/x.obj 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NOFORMAT -DTRIPLE=i686-pc-windows-msvc
 // RUN: not llvm-mc -triple arm64ec-pc-windows-msvc -filetype=obj -cas-backend \
-// RUN:   -mccas-experimental-coff -cas=%t/cas %s -o %t/x.obj 2>&1 \
+// RUN:   -cas=%t/cas %s -o %t/x.obj 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NOFORMAT -DTRIPLE=arm64ec-pc-windows-msvc
 //
 // NOFORMAT: error: MCCAS does not support the object format of [[TRIPLE]]
@@ -53,7 +57,8 @@
 //
 // The assembler reports these errors before object emission.
 //
-// RUN: not llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj \
+// RUN: not env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj \
 // RUN:   --defsym ERR=1 %s -o %t/err.obj > %t/x64-asm.err 2>&1
 // RUN: FileCheck %s --check-prefix=ASMERR --implicit-check-not=error: \
 // RUN:   < %t/x64-asm.err
@@ -78,7 +83,8 @@
 // RUN: cmp %t/x64-asm.err %t/cas-asm.err
 // RUN: not test -e %t/err.obj
 //
-// RUN: not llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj \
+// RUN: not env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple aarch64-pc-windows-msvc \
+// RUN:   -filetype=obj \
 // RUN:   --defsym ERR=1 %s -o %t/err.obj > %t/a64-asm.err 2>&1
 // RUN: FileCheck %s --check-prefix=ASMERR --implicit-check-not=error: \
 // RUN:   < %t/a64-asm.err

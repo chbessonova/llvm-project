@@ -4,12 +4,14 @@
 // .rdata$assoc (section 11) come 18 bytes before .rdata$later (section 10).
 //
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj %s -o %t/x64.obj
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj %s -o %t/x64.obj
 // RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify %s \
 // RUN:   -o %t/x64.cas.obj
 // RUN: cmp %t/x64.obj %t/x64.cas.obj
-// RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj %s -o %t/a64.obj
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple aarch64-pc-windows-msvc \
+// RUN:   -filetype=obj %s -o %t/a64.obj
 // RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify %s \
 // RUN:   -o %t/a64.cas.obj

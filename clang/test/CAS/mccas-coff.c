@@ -8,14 +8,14 @@
 // RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -emit-obj \
 // RUN:   -mno-incremental-linker-compatible -fcas-backend -fcas-path %t/cas \
 // RUN:   -fcas-backend-mode=native -fcas-emit-casid-file \
-// RUN:   -mllvm -mccas-experimental-coff %s -o %t/x64.native.obj
+// RUN:   %s -o %t/x64.native.obj
 // RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -emit-obj \
 // RUN:   -mno-incremental-linker-compatible -fcas-backend -fcas-path %t/cas \
 // RUN:   -fcas-backend-mode=verify -fcas-emit-casid-file \
-// RUN:   -mllvm -mccas-experimental-coff %s -o %t/x64.verify.obj
+// RUN:   %s -o %t/x64.verify.obj
 // RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -emit-obj \
 // RUN:   -mno-incremental-linker-compatible -fcas-backend -fcas-path %t/cas \
-// RUN:   -fcas-backend-mode=casid -mllvm -mccas-experimental-coff %s \
+// RUN:   -fcas-backend-mode=casid %s \
 // RUN:   -o %t/x64.casid
 // RUN: cmp %t/x64.obj %t/x64.native.obj
 // RUN: cmp %t/x64.obj %t/x64.verify.obj
@@ -27,14 +27,14 @@
 // RUN: %clang_cc1 -triple aarch64-pc-windows-msvc -emit-obj \
 // RUN:   -mno-incremental-linker-compatible -fcas-backend -fcas-path %t/cas \
 // RUN:   -fcas-backend-mode=native -fcas-emit-casid-file \
-// RUN:   -mllvm -mccas-experimental-coff %s -o %t/a64.native.obj
+// RUN:   %s -o %t/a64.native.obj
 // RUN: %clang_cc1 -triple aarch64-pc-windows-msvc -emit-obj \
 // RUN:   -mno-incremental-linker-compatible -fcas-backend -fcas-path %t/cas \
 // RUN:   -fcas-backend-mode=verify -fcas-emit-casid-file \
-// RUN:   -mllvm -mccas-experimental-coff %s -o %t/a64.verify.obj
+// RUN:   %s -o %t/a64.verify.obj
 // RUN: %clang_cc1 -triple aarch64-pc-windows-msvc -emit-obj \
 // RUN:   -mno-incremental-linker-compatible -fcas-backend -fcas-path %t/cas \
-// RUN:   -fcas-backend-mode=casid -mllvm -mccas-experimental-coff %s \
+// RUN:   -fcas-backend-mode=casid %s \
 // RUN:   -o %t/a64.casid
 // RUN: cmp %t/a64.obj %t/a64.native.obj
 // RUN: cmp %t/a64.obj %t/a64.verify.obj
@@ -52,24 +52,25 @@
 // RUN: %clang --target=x86_64-pc-windows-msvc -c -g -gcodeview \
 // RUN:   -gno-codeview-command-line -mno-incremental-linker-compatible \
 // RUN:   -Xclang -fcas-backend -Xclang -fcas-path -Xclang %t/cas \
-// RUN:   -Xclang -fcas-backend-mode=verify -mllvm -mccas-experimental-coff %s \
+// RUN:   -Xclang -fcas-backend-mode=verify %s \
 // RUN:   -o %t/drv.obj
 // RUN: cmp %t/drv.native.obj %t/drv.obj
 //
-// The backend checks the experimental COFF flag and architecture.
+// Explicit CAS requests still honor the opt-out and architecture gate.
 //
 // RUN: not %clang_cc1 -triple x86_64-pc-windows-msvc -emit-obj \
 // RUN:   -mno-incremental-linker-compatible -fcas-backend -fcas-path %t/cas \
-// RUN:   %s -o %t/x.obj 2>&1 | FileCheck %s --check-prefix=NOSWITCH
+// RUN:   -mllvm -mccas-experimental-coff=false %s -o %t/x.obj 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=DISABLED
 // RUN: not test -e %t/x.obj
 // RUN: not %clang_cc1 -triple i686-pc-windows-msvc -emit-obj \
 // RUN:   -mno-incremental-linker-compatible -fcas-backend -fcas-path %t/cas \
-// RUN:   -mllvm -mccas-experimental-coff %s -o %t/x86.obj 2>&1 \
+// RUN:   %s -o %t/x86.obj 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=UNSUPPORTED-ARCH
 // RUN: not test -e %t/x86.obj
 //
-// NOSWITCH: error: MCCAS does not support the object format of
-// NOSWITCH-SAME: x86_64-pc-windows-msvc
+// DISABLED: error: MCCAS does not support the object format of
+// DISABLED-SAME: x86_64-pc-windows-msvc
 // UNSUPPORTED-ARCH: error: MCCAS does not support the object format of
 // UNSUPPORTED-ARCH-SAME: i686-pc-windows-msvc
 

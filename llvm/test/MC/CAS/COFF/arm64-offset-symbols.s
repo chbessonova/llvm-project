@@ -5,7 +5,8 @@
 // The relocation table also contains offsets past 1 MiB.
 //
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj %s -o %t/a.obj
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple aarch64-pc-windows-msvc \
+// RUN:   -filetype=obj %s -o %t/a.obj
 // RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-native \
 // RUN:   --mccas-emit-casid-file %s -o %t/a.native.obj

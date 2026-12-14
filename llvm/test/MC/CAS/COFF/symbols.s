@@ -4,7 +4,8 @@
 // .llvm.call-graph-profile and .gfids$y.
 //
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj %s -o %t/x64.obj
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj %s -o %t/x64.obj
 // RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
 // RUN:   --mccas-emit-casid-file %s -o %t/x64.cas.obj
@@ -12,7 +13,8 @@
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-casid %s -o %t/x64.casid
 // RUN: cmp %t/x64.obj %t/x64.cas.obj
 // RUN: cmp %t/x64.casid %t/x64.cas.obj.casid
-// RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj %s -o %t/a64.obj
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple aarch64-pc-windows-msvc \
+// RUN:   -filetype=obj %s -o %t/a64.obj
 // RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
 // RUN:   --mccas-emit-casid-file %s -o %t/a64.cas.obj

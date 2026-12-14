@@ -4,7 +4,8 @@
 // The input covers several relocation types, BSS, and a long section name.
 //
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj %s -o %t/x64.obj
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj %s -o %t/x64.obj
 // RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-casid %s -o %t/x64.casid
 // RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
@@ -23,7 +24,8 @@
 // RUN:   %s -o %t/x64.section.obj
 // RUN: cmp %t/x64.obj %t/x64.section.obj
 // RUN: cmp %t/x64.casid %t/x64.section.obj.casid
-// RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj %s -o %t/a64.obj
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple aarch64-pc-windows-msvc \
+// RUN:   -filetype=obj %s -o %t/a64.obj
 // RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-casid %s -o %t/a64.casid
 // RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
@@ -43,10 +45,10 @@
 // RUN: cmp %t/a64.obj %t/a64.section.obj
 // RUN: cmp %t/a64.casid %t/a64.section.obj.casid
 //
-// Also exercise the CAS backend selected by lit.local.cfg.
+// lit.local.cfg selects the CAS backend in Verify mode.
 //
 // RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj \
-// RUN:   -mccas-experimental-coff -cas=%t/cas %s -o %t/env.obj
+// RUN:   -cas=%t/cas %s -o %t/env.obj
 // RUN: cmp %t/x64.obj %t/env.obj
 
 	.text

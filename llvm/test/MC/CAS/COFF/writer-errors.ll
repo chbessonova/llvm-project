@@ -1,10 +1,11 @@
 ; REQUIRES: x86-registered-target
 ;
-; Check the experimental gate and timestamp rejection.
+; Check the COFF opt-out and timestamp rejection.
 ;
 ; RUN: rm -rf %t && mkdir -p %t
 ; RUN: not llc -mtriple=x86_64-pc-windows-msvc -filetype=obj --cas-backend \
-; RUN:   --cas=%t/cas %s -o %t/x.obj 2>&1 | FileCheck %s --check-prefix=NOFORMAT
+; RUN:   -mccas-experimental-coff=false --cas=%t/cas %s -o %t/x.obj 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=NOFORMAT
 ; RUN: not llc -mtriple=x86_64-pc-windows-msvc -filetype=obj --cas-backend \
 ; RUN:   --cas=%t/cas -incremental-linker-compatible %s -o %t/x.obj 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=TIMESTAMP

@@ -5,7 +5,8 @@
 //
 // RUN: rm -rf %t && split-file %s %t
 //
-// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj %t/empty.s \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj %t/empty.s \
 // RUN:   -o %t/x64.empty.obj
 // RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
@@ -16,7 +17,8 @@
 // RUN: cmp %t/x64.empty.obj %t/x64.empty.cas.obj
 // RUN: cmp %t/x64.empty.casid %t/x64.empty.cas.obj.casid
 //
-// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj %t/bss.s \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj %t/bss.s \
 // RUN:   -o %t/x64.bss.obj
 // RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
@@ -27,7 +29,8 @@
 // RUN: cmp %t/x64.bss.obj %t/x64.bss.cas.obj
 // RUN: cmp %t/x64.bss.casid %t/x64.bss.cas.obj.casid
 //
-// RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj %t/empty.s \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple aarch64-pc-windows-msvc \
+// RUN:   -filetype=obj %t/empty.s \
 // RUN:   -o %t/a64.empty.obj
 // RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
@@ -38,7 +41,8 @@
 // RUN: cmp %t/a64.empty.obj %t/a64.empty.cas.obj
 // RUN: cmp %t/a64.empty.casid %t/a64.empty.cas.obj.casid
 //
-// RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj %t/bss.s \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple aarch64-pc-windows-msvc \
+// RUN:   -filetype=obj %t/bss.s \
 // RUN:   -o %t/a64.bss.obj
 // RUN: llvm-mc -triple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
@@ -49,7 +53,8 @@
 // RUN: cmp %t/a64.bss.obj %t/a64.bss.cas.obj
 // RUN: cmp %t/a64.bss.casid %t/a64.bss.cas.obj.casid
 //
-// RUN: llc -mtriple x86_64-pc-windows-msvc -filetype=obj %t/empty.ll \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llc -mtriple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj %t/empty.ll \
 // RUN:   -o %t/x64.ll.obj
 // RUN: llc -mtriple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
@@ -59,7 +64,8 @@
 // RUN:   -o %t/x64.ll.casid
 // RUN: cmp %t/x64.ll.obj %t/x64.ll.cas.obj
 // RUN: cmp %t/x64.ll.casid %t/x64.ll.cas.obj.casid
-// RUN: llc -mtriple aarch64-pc-windows-msvc -filetype=obj %t/empty.ll \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llc -mtriple aarch64-pc-windows-msvc \
+// RUN:   -filetype=obj %t/empty.ll \
 // RUN:   -o %t/a64.ll.obj
 // RUN: llc -mtriple aarch64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \

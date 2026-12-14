@@ -4,7 +4,8 @@
 // The .text relocation targets the last section's symbol.
 //
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj %s -o %t/a.obj
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj %s -o %t/a.obj
 // RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \
 // RUN:   --mccas-emit-casid-file %s -o %t/a.cas.obj

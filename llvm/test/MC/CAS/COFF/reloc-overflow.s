@@ -3,7 +3,8 @@
 // At the overflow threshold, materialization restores the extra count record.
 //
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj %s -o %t/native.obj
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj %s -o %t/native.obj
 // RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify %s -o %t/cas.obj
 // RUN: cmp %t/native.obj %t/cas.obj

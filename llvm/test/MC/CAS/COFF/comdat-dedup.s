@@ -4,9 +4,11 @@
 // EXTRA shifts g's symbol index, so the .text$f section nodes differ.
 //
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj --defsym EXTRA=0 \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj --defsym EXTRA=0 \
 // RUN:   %s -o %t/a.obj
-// RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj --defsym EXTRA=1 \
+// RUN: env -u LLVM_TEST_CAS_BACKEND llvm-mc -triple x86_64-pc-windows-msvc \
+// RUN:   -filetype=obj --defsym EXTRA=1 \
 // RUN:   %s -o %t/b.obj
 // RUN: llvm-mc -triple x86_64-pc-windows-msvc -filetype=obj -cas-backend \
 // RUN:   -mccas-experimental-coff -cas=%t/cas --mccas-verify \

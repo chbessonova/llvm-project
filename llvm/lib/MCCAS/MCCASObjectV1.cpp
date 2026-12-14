@@ -83,13 +83,9 @@ static RelEncodeLoc getRelocLocation(const MCCASFormatHandler &Format) {
   return Location;
 }
 
-// COFF support is being brought up incrementally and is not functional yet.
-// Until it is, isSupportedTarget() admits COFF only on request, so that runs
-// with LLVM_TEST_CAS_BACKEND=1 keep COFF on the native object writer.
 static cl::opt<bool> EnableExperimentalCOFF(
-    "mccas-experimental-coff", cl::Hidden, cl::init(false),
-    cl::desc("Treat x86-64 and AArch64 COFF as supported MCCAS targets "
-             "(experimental, incomplete)"));
+    "mccas-experimental-coff", cl::Hidden, cl::init(true),
+    cl::desc("Treat x86-64 and AArch64 COFF as supported MCCAS targets"));
 
 class AbbrevSetWriter;
 
